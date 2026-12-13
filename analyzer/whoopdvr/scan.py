@@ -10,6 +10,7 @@ Features at SCAN_FPS (saved to data/<day>/<clip>/scan.npz):
     icon       match score of the timer's drone icon (OSD visible and in place)
     stats      match score of the "STATS" header Betaflight shows after every disarm
     motion     mean absolute difference vs the previous frame (0..255)
+    thumb      24x18 RGB thumbnail of the camera picture (lap matching, see track.py)
 """
 
 from __future__ import annotations
@@ -44,8 +45,9 @@ GLYPH_THRESHOLD = 200  # OSD text is white with a dark outline
 STATS = (np.load(ASSETS / "bf_stats_header.npy") > GLYPH_THRESHOLD).astype(np.float32)
 STATS_SEARCH = (225, 300, 560, 750)
 
-# 4:3 camera picture inside the 16:9 frame; motion only looks in here.
+# 4:3 camera picture inside the 16:9 frame; motion and thumbnails only look in here.
 PICTURE = (0, H, 160, 1118)
+THUMB = (24, 18)
 
 
 @dataclass
@@ -94,23 +96,30 @@ def stats_score(gray: np.ndarray) -> float:
 
 
 def scan_clip(ts_path: Path, out_path: Path) -> dict[str, np.ndarray]:
+    # Full-range YUV: the Y plane is exactly the gray image the OSD templates were
+    # made from, and the whole buffer gives us colour for the thumbnails.
     proc = subprocess.Popen(
         [
             "ffmpeg", "-v", "error", "-i", str(ts_path),
-            "-vf", f"fps={SCAN_FPS}", "-pix_fmt", "gray", "-f", "rawvideo", "-",
+            "-vf", f"fps={SCAN_FPS}", "-pix_fmt", "yuvj420p", "-f", "rawvideo", "-",
         ],
         stdout=subprocess.PIPE,
     )
     assert proc.stdout
+    frame_bytes = W * H * 3 // 2
     rows: list[tuple[float, int, float, float, float, float]] = []
+    thumbs: list[np.ndarray] = []
     prev = None
     py0, py1, px0, px1 = PICTURE
     i = 0
     while True:
-        buf = proc.stdout.read(W * H)
-        if len(buf) < W * H:
+        buf = proc.stdout.read(frame_bytes)
+        if len(buf) < frame_bytes:
             break
-        gray = np.frombuffer(buf, np.uint8).reshape(H, W)
+        yuv = np.frombuffer(buf, np.uint8).reshape(H * 3 // 2, W)
+        gray = yuv[:H]
+        rgb = cv2.cvtColor(yuv, cv2.COLOR_YUV2RGB_I420)
+        thumbs.append(cv2.resize(rgb[py0:py1, px0:px1], THUMB, interpolation=cv2.INTER_AREA))
         small = cv2.resize(gray[py0:py1, px0:px1], (160, 120), interpolation=cv2.INTER_AREA)
         motion = 0.0 if prev is None else float(cv2.absdiff(small, prev).mean())
         prev = small
@@ -127,6 +136,7 @@ def scan_clip(ts_path: Path, out_path: Path) -> dict[str, np.ndarray]:
         "icon": a[:, 3],
         "motion": a[:, 4],
         "stats": a[:, 5],
+        "thumb": np.array(thumbs, dtype=np.uint8).reshape(-1, THUMB[1], THUMB[0], 3),
     }
     np.savez_compressed(out_path, **feats)
     return feats

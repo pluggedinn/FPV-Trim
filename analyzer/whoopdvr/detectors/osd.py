@@ -32,6 +32,7 @@ STATS_MIN = 0.3  # seconds: shorter blips are noise
 STATS_JOIN = 0.6  # seconds: join STATS intervals separated by a flicker
 MIN_TICKING = 10.0  # seconds between first and last tick, or the clip is junk
 MIN_PERIOD_TICKS = 3  # fewer ticks between two STATS screens are misreads
+STATS_AFTER_TICK = 2.0  # seconds: a STATS screen this soon after the last tick is the disarm
 
 
 def ticks(feats: dict[str, np.ndarray]) -> np.ndarray:
@@ -93,10 +94,12 @@ def run(clip: ClipEvents, feats: dict[str, np.ndarray], folder: Path) -> None:
     for p in (p for p in periods if len(p) >= MIN_PERIOD_TICKS):
         # The first tick comes about a second after arming.
         clip.events.append(Event("arm", round(max(0.0, p[0] - 1.0), 2), detector=NAME))
-        after = [s for s in bounds if s > p[-1]]
+        # The timer stops on disarm, so the disarm is within a second of the last
+        # tick. Use the STATS screen when it shows up then; it can be missed
+        # (bright background, quad being carried), so the last tick is the backstop.
+        after = [s for s in bounds if p[-1] < s < p[-1] + STATS_AFTER_TICK]
         if after:
             clip.events.append(Event("disarm", round(after[0], 2), detector=NAME, note="stats screen"))
         else:
-            # Never disarmed on camera (recording stopped, or signal lost first).
-            clip.events.append(Event("disarm", round(p[-1] + 1.0, 2), confidence=0.5,
-                                     detector=NAME, note="timer stopped, no stats screen"))
+            clip.events.append(Event("disarm", round(p[-1] + 1.0, 2), confidence=0.6,
+                                     detector=NAME, note="timer stopped"))

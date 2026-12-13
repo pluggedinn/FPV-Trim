@@ -25,6 +25,8 @@ class Lap:
     index: int
     start: float
     end: float
+    crash: bool = False  # a crash happened during the lap
+    estimated: bool = False  # a pass was missed and its time estimated from other anchors
 
     @property
     def duration(self) -> float:
@@ -58,5 +60,7 @@ class ClipEvents:
     def load(cls, path: Path) -> "ClipEvents":
         d = json.loads(path.read_text())
         d["events"] = [Event(**e) for e in d.get("events", [])]
-        d["laps"] = [Lap(index=l["index"], start=l["start"], end=l["end"]) for l in d.get("laps", [])]
+        d["laps"] = [
+            Lap(**{k: v for k, v in l.items() if k != "duration"}) for l in d.get("laps", [])
+        ]
         return cls(**d)

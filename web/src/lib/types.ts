@@ -16,6 +16,8 @@ export interface Lap {
   start: number;
   end: number;
   duration: number;
+  crash: boolean; // a crash happened during the lap
+  estimated: boolean; // one end was estimated from other anchors
 }
 
 export interface ClipEvents {

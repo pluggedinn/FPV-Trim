@@ -33,7 +33,12 @@ export function Timeline({
   height?: string;
 }) {
   const pct = (t: number) => `${(t / clip.duration) * 100}%`;
-  const best = clip.laps.length ? Math.min(...clip.laps.map((l) => l.duration)) : null;
+  const clean = clip.laps.filter((l) => !l.crash && !l.estimated);
+  const best = clean.length ? Math.min(...clean.map((l) => l.duration)) : null;
+  const lapColor = (l: Clip["laps"][number]) =>
+    l.crash ? "bg-red-700/40" : l.estimated ? "bg-zinc-500/40" : l.duration === best ? "bg-amber-400/70" : "bg-emerald-600/40";
+  const lapTitle = (l: Clip["laps"][number]) =>
+    `Lap ${l.index} – ${l.duration.toFixed(2)}s${l.crash ? " (crash)" : ""}${l.estimated ? " (estimated)" : ""}`;
 
   return (
     <div
@@ -57,8 +62,8 @@ export function Timeline({
       {clip.laps.map((l) => (
         <div
           key={l.index}
-          title={`Lap ${l.index} – ${l.duration.toFixed(2)}s`}
-          className={`absolute inset-y-1 rounded-sm ${l.duration === best ? "bg-amber-400/70" : "bg-emerald-600/40"}`}
+          title={lapTitle(l)}
+          className={`absolute inset-y-1 rounded-sm ${lapColor(l)}`}
           style={{ left: pct(l.start), width: pct(l.end - l.start) }}
         />
       ))}

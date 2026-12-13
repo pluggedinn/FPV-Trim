@@ -1,7 +1,7 @@
 import "server-only";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import type { Clip, ClipEvents, MotionCurve } from "./types";
+import type { Clip, ClipEvents, Lap, MotionCurve } from "./types";
 
 // web/ lives next to data/ in the repo root.
 export const DATA_DIR = path.resolve(/*turbopackIgnore: true*/ process.cwd(), "..", "data");
@@ -49,9 +49,18 @@ export async function getClip(day: string, clip: string): Promise<Clip | null> {
   return events ? { ...events, motion } : null;
 }
 
-export function bestLap(c: ClipEvents) {
-  return c.laps.reduce<ClipEvents["laps"][number] | null>(
-    (best, l) => (!best || l.duration < best.duration ? l : best),
-    null,
-  );
+// Only clean laps count: no crash in them and both ends actually seen.
+export function cleanLaps(c: Clip): Lap[] {
+  return c.laps.filter((l) => !l.crash && !l.estimated);
+}
+
+export function bestLap(c: Clip): Lap | null {
+  return cleanLaps(c).reduce<Lap | null>((best, l) => (!best || l.duration < best.duration ? l : best), null);
+}
+
+export function fastestLaps(clips: Clip[], n: number): { clip: Clip; lap: Lap }[] {
+  return clips
+    .flatMap((clip) => cleanLaps(clip).map((lap) => ({ clip, lap })))
+    .sort((a, b) => a.lap.duration - b.lap.duration)
+    .slice(0, n);
 }

@@ -14,11 +14,12 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from .detectors import PIPELINE
+from .detectors import AFTER_TRACK, PER_CLIP
 from .events import ClipEvents
 from .ingest import ingest_day
 from .paths import DATA_DIR, RAW_DIR, ROOT
 from .scan import load_scan, scan_clip
+from .track import build_track, load_track, save_track
 
 
 def cmd_days(_: argparse.Namespace) -> None:
@@ -41,19 +42,14 @@ def _scan(folder: Path, force: bool) -> str:
     return f"cached  {folder.name}"
 
 
-def analyze_folder(folder: Path, only: set[str] | None) -> ClipEvents:
-    path = folder / "events.json"
-    clip = ClipEvents.load(path)
-    feats = load_scan(folder / "scan.npz")
-    for name, run in PIPELINE:
+def run_detectors(clip: ClipEvents, feats, folder: Path, steps, only: set[str] | None) -> None:
+    for name, run in steps:
         if only and name not in only:
             continue
         run(clip, feats, folder)
         if name not in clip.analyzed:
             clip.analyzed.append(name)
     clip.events.sort(key=lambda e: e.t)
-    clip.save(path)
-    return clip
 
 
 def cmd_analyze(a: argparse.Namespace) -> None:
@@ -65,15 +61,35 @@ def cmd_analyze(a: argparse.Namespace) -> None:
             print(msg)
 
     only = set(a.only.split(",")) if a.only else None
+    loaded = []
     for folder in folders:
-        c = analyze_folder(folder, only)
+        clip = ClipEvents.load(folder / "events.json")
+        feats = load_scan(folder / "scan.npz")
+        run_detectors(clip, feats, folder, PER_CLIP, only)
+        loaded.append((folder, clip, feats))
+
+    # The track model comes from the whole day, so it's built between the two phases.
+    day_dir = DATA_DIR / a.day
+    if a.retrack or load_track(day_dir) is None:
+        built = build_track(a.day, [(c, f) for _, c, f in loaded])
+        if built:
+            save_track(day_dir, *built)
+            t = built[0]
+            print(f"track: lap ~{t.period:.1f}s, anchors " + ", ".join(
+                f"{x.label} @ {x.clip} {x.t:.1f}s ({x.repeats} passes)" for x in t.anchors))
+
+    for folder, c, feats in loaded:
+        run_detectors(c, feats, folder, AFTER_TRACK, only)
+        c.save(folder / "events.json")
         if c.junk:
             print(f"{c.clip}  JUNK ({c.junk_reason})")
         else:
             kinds = [e.kind for e in c.events]
             summary = ", ".join(f"{kinds.count(k)} {k}" for k in dict.fromkeys(kinds))
             trim = f"{c.trim_in}-{c.trim_out}s" if c.trim_in is not None else "no trim"
-            print(f"{c.clip}  trim {trim} of {c.duration:.0f}s  [{summary}]")
+            clean = [l.duration for l in c.laps if not l.crash and not l.estimated]
+            best = f"  best {min(clean):.2f}s" if clean else ""
+            print(f"{c.clip}  trim {trim} of {c.duration:.0f}s  [{summary}]  {len(c.laps)} laps{best}")
 
 
 def cmd_run(a: argparse.Namespace) -> None:
@@ -94,6 +110,7 @@ def main() -> None:
         s.add_argument("--force", action="store_true", help="redo proxies and events.json")
         s.add_argument("--rescan", action="store_true", help="decode the video again")
         s.add_argument("--only", help="comma list of detectors, e.g. osd,motion")
+        s.add_argument("--retrack", action="store_true", help="pick the lap anchors again")
         s.set_defaults(fn=fn)
 
     a = p.parse_args()
