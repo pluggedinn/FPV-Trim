@@ -4,9 +4,11 @@ Adds 'gate' events and builds laps from consecutive passes."""
 
 from pathlib import Path
 
+import numpy as np
+
 from ..events import ClipEvents
 
 
-def run(clip: ClipEvents, folder: Path) -> None:
+def run(clip: ClipEvents, feats: dict[str, np.ndarray], folder: Path) -> None:
     # TODO: not implemented yet
     pass

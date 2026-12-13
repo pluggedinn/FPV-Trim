@@ -14,7 +14,7 @@ Source = Literal["hdzero", "analog", "unknown"]
 @dataclass
 class Event:
     kind: EventKind
-    t: float  # seconds from the start of source.mp4
+    t: float  # seconds from the start of the raw .ts
     confidence: float = 1.0
     detector: str = ""  # which detector produced it: osd, motion, audio, ...
     note: str = ""
@@ -35,6 +35,7 @@ class Lap:
 class ClipEvents:
     day: str
     clip: str
+    raw: str  # path of the .ts, relative to the repo root
     source: Source
     duration: float
     width: int
@@ -44,7 +45,8 @@ class ClipEvents:
     trim_out: float | None = None  # where it ends
     events: list[Event] = field(default_factory=list)
     laps: list[Lap] = field(default_factory=list)
-    signal_quality: float | None = None  # 0..1, analog only
+    junk: bool = False  # no signal, someone else's feed, or never armed
+    junk_reason: str = ""
     analyzed: list[str] = field(default_factory=list)  # detectors that have run
 
     def save(self, path: Path) -> None:

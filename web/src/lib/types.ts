@@ -5,7 +5,7 @@ export type Source = "hdzero" | "analog" | "unknown";
 
 export interface ClipEvent {
   kind: EventKind;
-  t: number; // seconds from start of source.mp4
+  t: number; // seconds from the start of the raw .ts
   confidence: number;
   detector: string;
   note: string;
@@ -21,6 +21,7 @@ export interface Lap {
 export interface ClipEvents {
   day: string;
   clip: string;
+  raw: string;
   source: Source;
   duration: number;
   width: number;
@@ -30,6 +31,14 @@ export interface ClipEvents {
   trim_out: number | null;
   events: ClipEvent[];
   laps: Lap[];
-  signal_quality: number | null;
+  junk: boolean;
+  junk_reason: string;
   analyzed: string[];
 }
+
+export interface MotionCurve {
+  step: number; // seconds per value
+  values: number[];
+}
+
+export type Clip = ClipEvents & { motion: MotionCurve | null };

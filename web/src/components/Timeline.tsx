@@ -1,4 +1,4 @@
-import type { ClipEvents, EventKind } from "@/lib/types";
+import type { Clip, EventKind, MotionCurve } from "@/lib/types";
 
 const COLORS: Record<EventKind, string> = {
   arm: "bg-sky-400",
@@ -8,6 +8,17 @@ const COLORS: Record<EventKind, string> = {
   crash: "bg-red-500",
 };
 
+// Motion as a faint area chart behind everything: flat = sitting still.
+function MotionArea({ motion, duration }: { motion: MotionCurve; duration: number }) {
+  const max = Math.max(20, ...motion.values);
+  const pts = motion.values.map((v, i) => `${((i * motion.step) / duration) * 1000},${100 - (v / max) * 100}`);
+  return (
+    <svg className="absolute inset-0 h-full w-full" viewBox="0 0 1000 100" preserveAspectRatio="none">
+      <polygon points={`0,100 ${pts.join(" ")} ${(motion.values.length * motion.step / duration) * 1000},100`} className="fill-zinc-600/50" />
+    </svg>
+  );
+}
+
 // A bar for the whole clip: dimmed outside the trim, laps as blocks, events as ticks.
 // Pure markup so it works in server components (day grid) and client ones (player).
 export function Timeline({
@@ -16,7 +27,7 @@ export function Timeline({
   onSeek,
   height = "h-6",
 }: {
-  clip: ClipEvents;
+  clip: Clip;
   current?: number;
   onSeek?: (t: number) => void;
   height?: string;
@@ -36,6 +47,7 @@ export function Timeline({
           : undefined
       }
     >
+      {clip.motion && <MotionArea motion={clip.motion} duration={clip.duration} />}
       {clip.trim_in !== null && (
         <div className="absolute inset-y-0 left-0 bg-black/60" style={{ width: pct(clip.trim_in) }} />
       )}

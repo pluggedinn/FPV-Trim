@@ -1,7 +1,7 @@
 import "server-only";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import type { ClipEvents } from "./types";
+import type { Clip, ClipEvents, MotionCurve } from "./types";
 
 // web/ lives next to data/ in the repo root.
 export const DATA_DIR = path.resolve(/*turbopackIgnore: true*/ process.cwd(), "..", "data");
@@ -25,20 +25,28 @@ export async function listDays(): Promise<string[]> {
   return (await dirs(DATA_DIR)).reverse(); // newest first
 }
 
-export async function listClips(day: string): Promise<ClipEvents[]> {
+export async function listClips(day: string): Promise<Clip[]> {
   const dayDir = path.join(DATA_DIR, safeName(day));
   const clips = await dirs(dayDir);
   const loaded = await Promise.all(clips.map((c) => getClip(day, c)));
-  return loaded.filter((c): c is ClipEvents => c !== null);
+  return loaded.filter((c): c is Clip => c !== null);
 }
 
-export async function getClip(day: string, clip: string): Promise<ClipEvents | null> {
+async function readJson<T>(p: string): Promise<T | null> {
   try {
-    const p = path.join(DATA_DIR, safeName(day), safeName(clip), "events.json");
-    return JSON.parse(await readFile(p, "utf8")) as ClipEvents;
+    return JSON.parse(await readFile(p, "utf8")) as T;
   } catch {
     return null;
   }
+}
+
+export async function getClip(day: string, clip: string): Promise<Clip | null> {
+  const dir = path.join(DATA_DIR, safeName(day), safeName(clip));
+  const [events, motion] = await Promise.all([
+    readJson<ClipEvents>(path.join(dir, "events.json")),
+    readJson<MotionCurve>(path.join(dir, "motion.json")),
+  ]);
+  return events ? { ...events, motion } : null;
 }
 
 export function bestLap(c: ClipEvents) {

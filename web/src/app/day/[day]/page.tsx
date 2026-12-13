@@ -10,13 +10,15 @@ import { fmtTime } from "@/lib/format";
 async function Content({ params }: { params: PageProps<"/day/[day]">["params"] }) {
   await connection();
   const { day } = await params;
-  const clips = await listClips(day).catch(() => notFound());
+  const all = await listClips(day).catch(() => notFound());
+  const clips = all.filter((c) => !c.junk);
+  const junk = all.filter((c) => c.junk);
 
   return (
     <main className="mx-auto w-full max-w-6xl p-8">
       <Link href="/" className="text-sm text-zinc-400 hover:text-zinc-200">← days</Link>
       <h1 className="text-2xl font-semibold mt-2 mb-6">
-        {day} <span className="text-zinc-500 text-base">· {clips.length} clips</span>
+        {day} <span className="text-zinc-500 text-base">· {clips.length} flights</span>
       </h1>
       {/* TODO: sort by best lap / fewest crashes, filter by source, favorites */}
       <ul className="flex flex-col gap-3">
@@ -43,6 +45,20 @@ async function Content({ params }: { params: PageProps<"/day/[day]">["params"] }
           );
         })}
       </ul>
+      {junk.length > 0 && (
+        <details className="mt-8 text-sm text-zinc-500">
+          <summary className="cursor-pointer">{junk.length} junk clips hidden</summary>
+          <ul className="mt-2 flex flex-col gap-1">
+            {junk.map((c) => (
+              <li key={c.clip}>
+                <Link href={`/clip/${day}/${c.clip}`} className="hover:text-zinc-300">
+                  {c.clip} · {fmtTime(c.duration)} · {c.junk_reason}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
     </main>
   );
 }
