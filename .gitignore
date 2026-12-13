@@ -1,0 +1,15 @@
+# Footage never goes to git
+raw-dvr/*
+!raw-dvr/.gitkeep
+data/*
+!data/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# OS
+.DS_Store
+!raw-dvr/README.md
