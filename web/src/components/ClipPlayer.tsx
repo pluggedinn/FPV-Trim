@@ -46,15 +46,28 @@ export function ClipPlayer({
 
   // Open at ?t= if given, else at the trim-in point. The video can finish
   // loading metadata before React hydrates, so check readyState as well.
+  // Next keeps a page you navigate away from alive but hidden, and re-runs
+  // its effects when you come back: only seek for a start point we haven't
+  // used yet, so coming back keeps your place.
   const startAt = start ?? clip.trim_in;
+  const usedStart = useRef<number | null>(null);
   useEffect(() => {
     const v = video.current;
-    if (!v || startAt === null) return;
-    const go = () => (v.currentTime = startAt);
+    if (!v || startAt === null || usedStart.current === startAt) return;
+    const go = () => {
+      v.currentTime = startAt;
+      usedStart.current = startAt;
+    };
     if (v.readyState >= 1) go();
     else v.addEventListener("loadedmetadata", go, { once: true });
     return () => v.removeEventListener("loadedmetadata", go);
   }, [startAt]);
+
+  // ...and a hidden page's video keeps playing, so pause it on the way out.
+  useEffect(() => {
+    const v = video.current;
+    return () => v?.pause();
+  }, []);
 
   const clean = clip.laps.filter((l) => !l.crash && !l.estimated);
   const best = clean.length ? Math.min(...clean.map((l) => l.duration)) : null;
