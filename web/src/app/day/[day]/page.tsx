@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { Timeline } from "@/components/Timeline";
-import { bestLap, fastestLaps, listClips } from "@/lib/data";
+import { Timeline, TimelineLegend } from "@/components/Timeline";
+import { bestLap, fastestLaps, getPasses, listClips } from "@/lib/data";
 import { fmtTime } from "@/lib/format";
 
 type Props = PageProps<"/day/[day]">;
@@ -21,6 +21,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     clips.sort((a, b) => (bestLap(a)?.duration ?? Infinity) - (bestLap(b)?.duration ?? Infinity));
   }
   const top = fastestLaps(clips, 5);
+  const passes = await getPasses(day);
 
   return (
     <main className="mx-auto w-full max-w-6xl p-8">
@@ -50,6 +51,22 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
         </section>
       )}
 
+      {passes && (
+        <p className="mb-6 text-sm text-zinc-400">
+          Laps are timed at{" "}
+          {passes.anchor.picked ? (
+            <>your start/finish gate ({passes.anchor.clip.slice(-6)} @ {passes.anchor.t.toFixed(1)}s)</>
+          ) : (
+            <>a spot picked automatically, not necessarily the start/finish gate</>
+          )}
+          .{" "}
+          <Link href={`/day/${day}/gate`} className="text-sky-400 hover:text-sky-300">
+            Check every pass / pick the gate →
+          </Link>
+        </p>
+      )}
+
+      <div className="mb-3"><TimelineLegend /></div>
       <div className="mb-2 flex gap-3 text-sm text-zinc-500">
         sort:
         <Link href={`/day/${day}`} className={byBest ? "hover:text-zinc-300" : "text-zinc-200"}>time</Link>

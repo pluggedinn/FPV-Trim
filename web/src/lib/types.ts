@@ -44,3 +44,17 @@ export interface MotionCurve {
 }
 
 export type Clip = ClipEvents & { motion: MotionCurve | null };
+
+// data/<day>/passes/passes.json, written by analyzer/whoopdvr/passes.py.
+export interface PassManifest {
+  anchor: { clip: string; t: number; picked: boolean; file: string | null };
+  period: number;
+  clips: { clip: string; passes: { t: number; score: number; estimated: boolean; file: string | null }[] }[];
+}
+
+// What `whoopdvr gate --json` prints.
+export interface GateResult {
+  ok: boolean;
+  warnings: string[];
+  clips?: { clip: string; passes: number; laps: number; best: number | null }[];
+}

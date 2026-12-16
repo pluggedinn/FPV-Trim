@@ -8,6 +8,44 @@ const COLORS: Record<EventKind, string> = {
   crash: "bg-red-500",
 };
 
+const LAP = {
+  normal: "bg-emerald-600/40",
+  best: "bg-amber-400/70",
+  crash: "bg-red-700/40",
+  estimated: "bg-zinc-500/40",
+};
+
+// What the colours on the timeline mean. Keep in sync with COLORS and LAP.
+export function TimelineLegend() {
+  const block = (cls: string, label: string) => (
+    <span className="flex items-center gap-1.5">
+      <span className={`inline-block h-3 w-5 rounded-sm ${cls}`} />
+      {label}
+    </span>
+  );
+  const tick = (cls: string, label: string) => (
+    <span className="flex items-center gap-1.5">
+      <span className={`inline-block h-3 w-0.5 ${cls}`} />
+      {label}
+    </span>
+  );
+  return (
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
+      {block(LAP.best, "best lap of the heat")}
+      {block(LAP.normal, "lap")}
+      {block(LAP.crash, "lap with a crash")}
+      {block(LAP.estimated, "estimated lap")}
+      {tick(COLORS.race_start, "takeoff")}
+      {tick(COLORS.gate, "gate pass")}
+      {tick(COLORS.crash, "crash")}
+      {tick(COLORS.arm, "arm")}
+      {tick(COLORS.disarm, "disarm")}
+      {block("bg-zinc-600/50", "grey hills: how much the picture moves")}
+      {block("bg-zinc-950 ring-1 ring-zinc-700", "dark ends: trimmed off")}
+    </div>
+  );
+}
+
 // Motion as a faint area chart behind everything: flat = sitting still.
 function MotionArea({ motion, duration }: { motion: MotionCurve; duration: number }) {
   const max = Math.max(20, ...motion.values);
@@ -36,7 +74,7 @@ export function Timeline({
   const clean = clip.laps.filter((l) => !l.crash && !l.estimated);
   const best = clean.length ? Math.min(...clean.map((l) => l.duration)) : null;
   const lapColor = (l: Clip["laps"][number]) =>
-    l.crash ? "bg-red-700/40" : l.estimated ? "bg-zinc-500/40" : l.duration === best ? "bg-amber-400/70" : "bg-emerald-600/40";
+    l.crash ? LAP.crash : l.estimated ? LAP.estimated : l.duration === best ? LAP.best : LAP.normal;
   const lapTitle = (l: Clip["laps"][number]) =>
     `Lap ${l.index} – ${l.duration.toFixed(2)}s${l.crash ? " (crash)" : ""}${l.estimated ? " (estimated)" : ""}`;
 

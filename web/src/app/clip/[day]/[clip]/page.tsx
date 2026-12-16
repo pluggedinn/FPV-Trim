@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ClipPlayer } from "@/components/ClipPlayer";
-import { getClip } from "@/lib/data";
+import { getClip, getPasses } from "@/lib/data";
 
 type Props = PageProps<"/clip/[day]/[clip]">;
 
@@ -11,7 +11,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
   await connection();
   const { day, clip: name } = await params;
   const { t } = await searchParams;
-  const clip = await getClip(day, name);
+  const [clip, passes] = await Promise.all([getClip(day, name), getPasses(day)]);
   if (!clip) notFound();
   const start = typeof t === "string" && !Number.isNaN(Number(t)) ? Number(t) : null;
 
@@ -19,7 +19,7 @@ async function Content({ params, searchParams }: Pick<Props, "params" | "searchP
     <main className="mx-auto w-full max-w-6xl p-8">
       <Link href={`/day/${day}`} className="text-sm text-zinc-400 hover:text-zinc-200">← {day}</Link>
       <h1 className="text-2xl font-semibold mt-2 mb-4">{clip.clip}</h1>
-      <ClipPlayer clip={clip} start={start} />
+      <ClipPlayer clip={clip} start={start} anchor={passes?.anchor ?? null} />
     </main>
   );
 }

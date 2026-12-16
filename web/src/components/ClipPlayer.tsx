@@ -1,16 +1,48 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Timeline } from "./Timeline";
+import { GatePicker } from "./GatePicker";
+import { Timeline, TimelineLegend } from "./Timeline";
 import { fmtTime } from "@/lib/format";
-import type { Clip } from "@/lib/types";
+import type { Clip, PassManifest } from "@/lib/types";
 
-export function ClipPlayer({ clip, start = null }: { clip: Clip; start?: number | null }) {
+const FRAME = 1 / 60;
+
+export function ClipPlayer({
+  clip,
+  start = null,
+  anchor = null,
+}: {
+  clip: Clip;
+  start?: number | null;
+  anchor?: PassManifest["anchor"] | null;
+}) {
   const video = useRef<HTMLVideoElement>(null);
   const [t, setT] = useState(0);
   const seek = (s: number) => {
-    if (video.current) video.current.currentTime = s;
+    if (video.current) video.current.currentTime = Math.min(Math.max(0, s), clip.duration);
   };
+
+  // , and . step one frame; with Shift, one second. Space plays and pauses.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const v = video.current;
+      if (!v || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.target instanceof HTMLElement && e.target.closest("input, textarea, button")) return;
+      const step = e.shiftKey ? 1 : FRAME;
+      if (e.code === "Comma" || e.code === "Period") {
+        e.preventDefault();
+        v.pause();
+        v.currentTime = Math.min(Math.max(0, v.currentTime + (e.code === "Comma" ? -step : step)), clip.duration);
+      } else if (e.code === "Space" && e.target !== v) {
+        e.preventDefault();
+        if (v.paused) void v.play();
+        else v.pause();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [clip.duration]);
 
   // Open at ?t= if given, else at the trim-in point. The video can finish
   // loading metadata before React hydrates, so check readyState as well.
@@ -36,8 +68,11 @@ export function ClipPlayer({ clip, start = null }: { clip: Clip; start?: number 
         controls
         className="w-full max-h-[70vh] bg-black rounded"
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
+        onSeeked={(e) => setT(e.currentTarget.currentTime)}
+        onLoadedMetadata={(e) => setT(e.currentTarget.currentTime)}
       />
       <Timeline clip={clip} current={t} onSeek={seek} height="h-10" />
+      <TimelineLegend />
       <div className="text-sm text-zinc-400 font-mono">
         {fmtTime(t)} / {fmtTime(clip.duration)}
         {clip.trim_in !== null && clip.trim_out !== null && (
@@ -100,7 +135,7 @@ export function ClipPlayer({ clip, start = null }: { clip: Clip; start?: number 
           ))}
         </ul>
       </div>
-      {/* TODO: J/K/L scrubbing, I/O to set trim, F to favorite, jump to next lap/crash */}
+      {!clip.junk && <GatePicker day={clip.day} clip={clip.clip} t={t} anchor={anchor} />}
     </div>
   );
 }

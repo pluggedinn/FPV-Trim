@@ -39,6 +39,18 @@ npm --prefix web run dev                         # open http://localhost:3000
 Add `--rescan` after changing scan.py, `--only osd,motion` to run some detectors,
 `--retrack` to pick the lap anchors again.
 
+To time laps at the real start/finish gate, open a heat in the web app, pause on
+the frame just before you go through it (`,` `.` step a frame, Shift for a
+second) and press **Set start/finish gate**. Or from the terminal:
+
+    whoopdvr gate <day> <clip> <seconds>    # --force to skip the checks, --clear to undo
+
+The pick is checked first: it has to come back about once a lap in its own heat
+and match about as well across the day as the automatic spot does. A loose
+match can land a few tenths early or late and fake a fast lap.
+`/day/<day>/gate` shows a frame of every pass so you can see they're all the
+same gate.
+
 ## How it works
 
 `scan.py` decodes each clip once at 10 fps and records, per frame: the Betaflight
@@ -66,7 +78,7 @@ but not ranked. Lap times are good to about ±0.1 s (10 fps scan, refined
 between frames).
 
 Anchor A is wherever the footage repeats best, not necessarily the official
-start/finish gate. Lap durations are the same either way.
+start/finish gate, unless you pick the gate yourself (see above).
 
 Assumes the HDZero goggle DVR with the Betaflight OSD timer in its default
 bottom-left spot. The goggle shifts the OSD by a few pixels over time; the scan

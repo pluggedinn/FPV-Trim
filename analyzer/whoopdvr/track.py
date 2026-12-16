@@ -10,7 +10,11 @@ count how many times that exact view comes back, and keep the moments that
 come back on every lap. Anchor A times the laps; the others catch passes A
 missed (usually in a lap with a crash, when you're off the usual line).
 
-Saved to data/<day>/track.json (metadata) and track.npy (anchor thumbnails).
+You can also pick the start/finish gate yourself (web app or `whoopdvr gate`).
+The picked gate becomes anchor A and the automatic ones stay as backups.
+
+Saved to data/<day>/track.json (metadata) and track.npy (anchor thumbnails);
+a picked gate to gate.json and gate.npy, so rebuilding the track keeps it.
 """
 
 from __future__ import annotations
@@ -40,6 +44,7 @@ class Anchor:
     clip: str
     t: float
     repeats: int  # passes found in the reference heat
+    picked: bool = False  # chosen by hand as the start/finish gate
 
 
 @dataclass
@@ -184,14 +189,85 @@ def build_track(day: str, clips: list[tuple[ClipEvents, dict[str, np.ndarray]]])
 
 
 def save_track(folder: Path, track: Track, windows: np.ndarray) -> None:
-    (folder / "track.json").write_text(json.dumps(asdict(track), indent=2))
-    np.save(folder / "track.npy", windows)
+    """Saves the automatic anchors only; a picked gate is kept in gate.*."""
+    keep = [k for k, a in enumerate(track.anchors) if not a.picked]
+    d = asdict(track)
+    d["anchors"] = [d["anchors"][k] for k in keep]
+    (folder / "track.json").write_text(json.dumps(d, indent=2))
+    np.save(folder / "track.npy", windows[keep])
 
 
 def load_track(folder: Path) -> tuple[Track, np.ndarray] | None:
+    """The day's track, with the picked gate (if any) as anchor A."""
     meta, win = folder / "track.json", folder / "track.npy"
     if not meta.exists() or not win.exists():
         return None
     d = json.loads(meta.read_text())
     d["anchors"] = [Anchor(**a) for a in d["anchors"]]
-    return Track(**d), np.load(win)
+    track, windows = Track(**d), np.load(win)
+    pick = load_pick(folder)
+    if pick:
+        anchor, window = pick
+        track.anchors.insert(0, anchor)
+        windows = np.concatenate([window[None], windows])
+    return track, windows
+
+
+# --- picking the start/finish gate by hand ---------------------------------
+
+def pick_window(feats: dict[str, np.ndarray], t: float) -> np.ndarray | None:
+    """The 7-frame anchor centred on time t of a clip."""
+    i = int(round(t * SCAN_FPS))
+    if i < HALF or i + HALF >= len(feats["thumb"]):
+        return None
+    return descriptors(feats["thumb"][i - HALF : i + HALF + 1])
+
+
+def check_pick(clip: ClipEvents, feats: dict[str, np.ndarray], t: float, period: float) -> tuple[int, list[str]]:
+    """How often the picked view comes back in its own heat, and what looks wrong."""
+    window = pick_window(feats, t)
+    win = flight_window(clip)
+    if window is None or win is None:
+        return 0, ["This clip has no flight to time laps in."]
+    warnings = []
+    if not win[0] <= t <= win[1]:
+        warnings.append("This frame is outside the flight (before takeoff or after landing), "
+                        "so it won't match while racing.")
+    curve = window_similarity(descriptors(feats["thumb"]), window)
+    lo, hi = int(win[0] * SCAN_FPS), int(win[1] * SCAN_FPS)
+    curve[:lo] = -1
+    curve[hi:] = -1
+    # A short gap here, so a view that comes back twice a lap shows up as such.
+    times = [x for x, _ in find_peaks(curve, MATCH, int(2.0 * SCAN_FPS))]
+    gaps = np.diff(times)
+    if len(times) < 2:
+        warnings.append("This view only shows up once in this heat, so it can't time laps. "
+                        "Try a frame where the gate is bigger and centred.")
+    elif float(np.median(gaps)) < 0.6 * period:
+        warnings.append(f"This view comes back every {float(np.median(gaps)):.1f}s, more than once a lap "
+                        f"(a lap is about {period:.1f}s). It's probably also seen from another spot; "
+                        "try a frame closer to the gate.")
+    else:
+        regular = int(np.sum((gaps >= 0.8 * period) & (gaps <= 1.6 * period)))
+        if regular < 0.5 * len(gaps):
+            warnings.append(f"Only {regular} of the {len(gaps)} gaps between passes in this heat look "
+                            f"like a lap (about {period:.1f}s).")
+    return len(times), warnings
+
+
+def save_pick(folder: Path, clip: str, t: float, window: np.ndarray, repeats: int) -> None:
+    (folder / "gate.json").write_text(json.dumps({"clip": clip, "t": round(t, 2), "repeats": repeats}))
+    np.save(folder / "gate.npy", window)
+
+
+def load_pick(folder: Path) -> tuple[Anchor, np.ndarray] | None:
+    meta, win = folder / "gate.json", folder / "gate.npy"
+    if not meta.exists() or not win.exists():
+        return None
+    d = json.loads(meta.read_text())
+    return Anchor(label="gate", clip=d["clip"], t=d["t"], repeats=d.get("repeats", 0), picked=True), np.load(win)
+
+
+def clear_pick(folder: Path) -> None:
+    for name in ("gate.json", "gate.npy"):
+        (folder / name).unlink(missing_ok=True)

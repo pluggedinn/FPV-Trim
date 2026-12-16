@@ -1,7 +1,7 @@
 import "server-only";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import type { Clip, ClipEvents, Lap, MotionCurve } from "./types";
+import type { Clip, ClipEvents, Lap, MotionCurve, PassManifest } from "./types";
 
 // web/ lives next to data/ in the repo root.
 export const DATA_DIR = path.resolve(/*turbopackIgnore: true*/ process.cwd(), "..", "data");
@@ -63,4 +63,9 @@ export function fastestLaps(clips: Clip[], n: number): { clip: Clip; lap: Lap }[
     .flatMap((clip) => cleanLaps(clip).map((lap) => ({ clip, lap })))
     .sort((a, b) => a.lap.duration - b.lap.duration)
     .slice(0, n);
+}
+
+// Frames of every gate pass, and which spot the laps are timed at.
+export async function getPasses(day: string): Promise<PassManifest | null> {
+  return readJson<PassManifest>(path.join(DATA_DIR, safeName(day), "passes", "passes.json"));
 }
