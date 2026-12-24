@@ -4,18 +4,10 @@ const COLORS: Record<EventKind, string> = {
   arm: "bg-sky-400",
   disarm: "bg-sky-700",
   race_start: "bg-white",
-  gate: "bg-emerald-400",
   crash: "bg-red-500",
 };
 
-const LAP = {
-  normal: "bg-emerald-600/40",
-  best: "bg-amber-400/70",
-  crash: "bg-red-700/40",
-  estimated: "bg-zinc-500/40",
-};
-
-// What the colours on the timeline mean. Keep in sync with COLORS and LAP.
+// What the colours on the timeline mean. Keep in sync with COLORS.
 export function TimelineLegend() {
   const block = (cls: string, label: string) => (
     <span className="flex items-center gap-1.5">
@@ -31,12 +23,7 @@ export function TimelineLegend() {
   );
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-400">
-      {block(LAP.best, "best lap of the heat")}
-      {block(LAP.normal, "lap")}
-      {block(LAP.crash, "lap with a crash")}
-      {block(LAP.estimated, "estimated lap")}
       {tick(COLORS.race_start, "takeoff")}
-      {tick(COLORS.gate, "gate pass")}
       {tick(COLORS.crash, "crash")}
       {tick(COLORS.arm, "arm")}
       {tick(COLORS.disarm, "disarm")}
@@ -57,7 +44,7 @@ function MotionArea({ motion, duration }: { motion: MotionCurve; duration: numbe
   );
 }
 
-// A bar for the whole clip: dimmed outside the trim, laps as blocks, events as ticks.
+// A bar for the whole clip: dimmed outside the trim, events as ticks.
 // Pure markup so it works in server components (day grid) and client ones (player).
 export function Timeline({
   clip,
@@ -71,13 +58,6 @@ export function Timeline({
   height?: string;
 }) {
   const pct = (t: number) => `${(t / clip.duration) * 100}%`;
-  const clean = clip.laps.filter((l) => !l.crash && !l.estimated);
-  const best = clean.length ? Math.min(...clean.map((l) => l.duration)) : null;
-  const lapColor = (l: Clip["laps"][number]) =>
-    l.crash ? LAP.crash : l.estimated ? LAP.estimated : l.duration === best ? LAP.best : LAP.normal;
-  const lapTitle = (l: Clip["laps"][number]) =>
-    `Lap ${l.index} – ${l.duration.toFixed(2)}s${l.crash ? " (crash)" : ""}${l.estimated ? " (estimated)" : ""}`;
-
   return (
     <div
       className={`relative w-full ${height} rounded bg-zinc-800 overflow-hidden ${onSeek ? "cursor-pointer" : ""}`}
@@ -97,14 +77,6 @@ export function Timeline({
       {clip.trim_out !== null && (
         <div className="absolute inset-y-0 right-0 bg-black/60" style={{ left: pct(clip.trim_out) }} />
       )}
-      {clip.laps.map((l) => (
-        <div
-          key={l.index}
-          title={lapTitle(l)}
-          className={`absolute inset-y-1 rounded-sm ${lapColor(l)}`}
-          style={{ left: pct(l.start), width: pct(l.end - l.start) }}
-        />
-      ))}
       {clip.events.map((e, i) => (
         <div
           key={i}

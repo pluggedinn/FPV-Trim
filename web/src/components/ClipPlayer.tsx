@@ -1,22 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { GatePicker } from "./GatePicker";
 import { Timeline, TimelineLegend } from "./Timeline";
 import { fmtTime } from "@/lib/format";
-import type { Clip, PassManifest } from "@/lib/types";
+import type { Clip } from "@/lib/types";
 
 const FRAME = 1 / 60;
 
-export function ClipPlayer({
-  clip,
-  start = null,
-  anchor = null,
-}: {
-  clip: Clip;
-  start?: number | null;
-  anchor?: PassManifest["anchor"] | null;
-}) {
+export function ClipPlayer({ clip, start = null }: { clip: Clip; start?: number | null }) {
   const video = useRef<HTMLVideoElement>(null);
   const [t, setT] = useState(0);
   const seek = (s: number) => {
@@ -69,10 +60,6 @@ export function ClipPlayer({
     return () => v?.pause();
   }, []);
 
-  const clean = clip.laps.filter((l) => !l.crash && !l.estimated);
-  const best = clean.length ? Math.min(...clean.map((l) => l.duration)) : null;
-  const events = clip.events.filter((e) => e.kind !== "gate");
-
   return (
     <div className="flex flex-col gap-3">
       <video
@@ -96,59 +83,24 @@ export function ClipPlayer({
         {clip.junk && <span className="ml-4 text-amber-500">junk: {clip.junk_reason}</span>}
       </div>
 
-      <div className="grid gap-6 md:grid-cols-[minmax(0,22rem)_1fr]">
-        {clip.laps.length > 0 && (
-          <table className="text-sm font-mono">
-            <thead className="text-left text-xs text-zinc-500">
-              <tr>
-                <th className="py-1 font-normal">lap</th>
-                <th className="py-1 font-normal text-right">time</th>
-                <th className="py-1 font-normal text-right">vs best</th>
-                <th className="py-1 font-normal pl-3"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {clip.laps.map((l) => {
-                const isBest = l.duration === best && !l.crash && !l.estimated;
-                const current = t >= l.start && t < l.end;
-                return (
-                  <tr
-                    key={l.index}
-                    onClick={() => seek(Math.max(0, l.start - 1))}
-                    className={`cursor-pointer hover:bg-zinc-800 ${current ? "bg-zinc-800" : ""}`}
-                  >
-                    <td className="py-1 pl-1">{l.index}</td>
-                    <td className={`py-1 text-right ${isBest ? "text-amber-400" : l.crash || l.estimated ? "text-zinc-500" : ""}`}>
-                      {l.duration.toFixed(2)}s
-                    </td>
-                    <td className="py-1 text-right text-zinc-500">
-                      {best !== null && !l.crash && !l.estimated ? (isBest ? "best" : `+${(l.duration - best).toFixed(2)}`) : ""}
-                    </td>
-                    <td className="py-1 pl-3 text-xs">
-                      {l.crash && <span className="text-red-400">crash</span>}
-                      {l.estimated && <span className="text-zinc-500">estimated</span>}
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        )}
-        <ul className="flex flex-wrap content-start gap-2 text-sm">
-          {events.map((e, i) => (
-            <li key={i}>
-              <button
-                onClick={() => seek(Math.max(0, e.t - 2))}
-                title={e.note}
-                className="rounded bg-zinc-900 px-2 py-1 font-mono hover:bg-zinc-800"
-              >
-                {e.kind} {fmtTime(e.t)}
-              </button>
-            </li>
-          ))}
-        </ul>
-      </div>
-      {!clip.junk && <GatePicker day={clip.day} clip={clip.clip} t={t} anchor={anchor} />}
+      <ul className="flex flex-wrap gap-2 text-sm">
+        {clip.events.map((e, i) => (
+          <li key={i}>
+            <button
+              onClick={() => seek(e.t - 2)}
+              title={e.note}
+              className="rounded bg-zinc-900 px-2 py-1 font-mono hover:bg-zinc-800"
+            >
+              {e.kind === "race_start" ? "takeoff" : e.kind} {fmtTime(e.t)}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <p className="text-xs text-zinc-500">
+        <kbd className="rounded bg-zinc-800 px-1">,</kbd> <kbd className="rounded bg-zinc-800 px-1">.</kbd> step a frame,
+        with <kbd className="rounded bg-zinc-800 px-1">Shift</kbd> a second;{" "}
+        <kbd className="rounded bg-zinc-800 px-1">Space</kbd> plays.
+      </p>
     </div>
   );
 }

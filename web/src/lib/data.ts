@@ -1,7 +1,7 @@
 import "server-only";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import type { Clip, ClipEvents, Lap, MotionCurve, PassManifest } from "./types";
+import type { Clip, ClipEvents, MotionCurve } from "./types";
 
 // web/ lives next to data/ in the repo root.
 export const DATA_DIR = path.resolve(/*turbopackIgnore: true*/ process.cwd(), "..", "data");
@@ -47,25 +47,4 @@ export async function getClip(day: string, clip: string): Promise<Clip | null> {
     readJson<MotionCurve>(path.join(dir, "motion.json")),
   ]);
   return events ? { ...events, motion } : null;
-}
-
-// Only clean laps count: no crash in them and both ends actually seen.
-export function cleanLaps(c: Clip): Lap[] {
-  return c.laps.filter((l) => !l.crash && !l.estimated);
-}
-
-export function bestLap(c: Clip): Lap | null {
-  return cleanLaps(c).reduce<Lap | null>((best, l) => (!best || l.duration < best.duration ? l : best), null);
-}
-
-export function fastestLaps(clips: Clip[], n: number): { clip: Clip; lap: Lap }[] {
-  return clips
-    .flatMap((clip) => cleanLaps(clip).map((lap) => ({ clip, lap })))
-    .sort((a, b) => a.lap.duration - b.lap.duration)
-    .slice(0, n);
-}
-
-// Frames of every gate pass, and which spot the laps are timed at.
-export async function getPasses(day: string): Promise<PassManifest | null> {
-  return readJson<PassManifest>(path.join(DATA_DIR, safeName(day), "passes", "passes.json"));
 }

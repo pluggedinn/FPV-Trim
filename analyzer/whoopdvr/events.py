@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Literal
 
-EventKind = Literal["arm", "disarm", "race_start", "gate", "crash"]
+EventKind = Literal["arm", "disarm", "race_start", "crash"]
 Source = Literal["hdzero", "analog", "unknown"]
 
 
@@ -18,19 +18,6 @@ class Event:
     confidence: float = 1.0
     detector: str = ""  # which detector produced it: osd, motion, audio, ...
     note: str = ""
-
-
-@dataclass
-class Lap:
-    index: int
-    start: float
-    end: float
-    crash: bool = False  # a crash happened during the lap
-    estimated: bool = False  # a pass was missed and its time estimated from other anchors
-
-    @property
-    def duration(self) -> float:
-        return self.end - self.start
 
 
 @dataclass
@@ -46,21 +33,15 @@ class ClipEvents:
     trim_in: float | None = None  # where the useful flying starts
     trim_out: float | None = None  # where it ends
     events: list[Event] = field(default_factory=list)
-    laps: list[Lap] = field(default_factory=list)
     junk: bool = False  # no signal, someone else's feed, or never armed
     junk_reason: str = ""
     analyzed: list[str] = field(default_factory=list)  # detectors that have run
 
     def save(self, path: Path) -> None:
-        data = asdict(self)
-        data["laps"] = [dict(asdict(l), duration=l.duration) for l in self.laps]
-        path.write_text(json.dumps(data, indent=2))
+        path.write_text(json.dumps(asdict(self), indent=2))
 
     @classmethod
     def load(cls, path: Path) -> "ClipEvents":
         d = json.loads(path.read_text())
         d["events"] = [Event(**e) for e in d.get("events", [])]
-        d["laps"] = [
-            Lap(**{k: v for k, v in l.items() if k != "duration"}) for l in d.get("laps", [])
-        ]
         return cls(**d)
