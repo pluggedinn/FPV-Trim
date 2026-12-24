@@ -90,21 +90,35 @@ def ticking_runs(reads: list[tuple[float, int]]) -> list[tuple[float, float]]:
         # A frozen timer also "agrees" over a second, so the value has to move.
         if len(agree) >= TICK_SUPPORT and any(v2 != v for v2 in agree):
             fitting.append((t, v))
+    # While it counts, time minus value stays put; a stop pushes it up. Compare
+    # against the recent median so one misread digit doesn't split a run.
     runs: list[list[tuple[float, int]]] = []
     for t, v in fitting:
         if runs:
-            t0, v0 = runs[-1][-1]
-            if t - t0 <= RUN_GAP and abs((v - v0) - (t - t0)) <= TICK_TOLERANCE:
+            t0, _ = runs[-1][-1]
+            if t - t0 <= RUN_GAP and abs((t - v) - _offset(runs[-1][-6:])) <= TICK_TOLERANCE:
                 runs[-1].append((t, v))
                 continue
         runs.append([(t, v)])
+    # Stray misreads make tiny runs. And if the timer comes back after a gap
+    # having counted all of it, it never stopped.
+    joined: list[list[tuple[float, int]]] = []
+    for run in (r for r in runs if len(r) >= TICK_SUPPORT):
+        if joined and abs(_offset(run[:6]) - _offset(joined[-1][-6:])) <= TICK_TOLERANCE:
+            joined[-1] += run
+        else:
+            joined.append(run)
     out = []
-    for run in runs:
+    for run in joined:
         # The first change comes about a second after counting began.
         changes = [t for (_, a), (t, b) in zip(run, run[1:]) if b != a]
         if changes and changes[-1] - changes[0] >= MIN_RUN - 1:
             out.append((max(0.0, changes[0] - 1.0), changes[-1] + 1.0))
     return out
+
+
+def _offset(reads: list[tuple[float, int]]) -> float:
+    return float(np.median([t - v for t, v in reads]))
 
 
 def flight_timer(fps: float, frames: list[list]) -> list[tuple[float, float]]:
@@ -135,7 +149,7 @@ def armed_periods(
     for t in disarm_words:
         if any(a < t < b - SAME_MOMENT for a, b in runs) and not any(t < w <= t + SAME_MOMENT for w in arm_words):
             signals.append((t + 0.5, "arm", "timer"))
-    signals.sort()
+    signals.sort(key=lambda x: (x[0], x[1] == "arm"))
 
     periods = []
     armed: tuple[float, str] | None = None

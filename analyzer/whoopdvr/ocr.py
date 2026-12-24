@@ -147,8 +147,13 @@ class ClipReader:
         cx, cy = self.spots[i]
         x0 = int(min(max(cx - PATCH_W / 2, 0), W - PATCH_W))
         y0 = int(min(max(cy - PATCH_H / 2, 0), H - PATCH_H))
-        patch = cv2.resize(frame[y0 : y0 + PATCH_H, x0 : x0 + PATCH_W], None, fx=2, fy=2)
-        times = [(s, b) for s, b in _find(patch, x0, y0, 2.0) if TIME.search(s)]
+        patch = frame[y0 : y0 + PATCH_H, x0 : x0 + PATCH_W]
+        # Neither size suits every font: enlarging splits thin analog digits apart.
+        for scale in (1, 2):
+            image = patch if scale == 1 else cv2.resize(patch, None, fx=scale, fy=scale)
+            times = [(s, b) for s, b in _find(image, x0, y0, scale) if TIME.search(s)]
+            if times:
+                break
         if times:
             self.boxes[i] = times[0][1]  # keep the old box otherwise: it usually comes back
         else:

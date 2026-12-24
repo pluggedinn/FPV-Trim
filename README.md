@@ -66,7 +66,8 @@ Two signals, so either works if an OSD lacks the other:
 If no text can be read at all, the clip is trimmed by motion alone and marked
 "motion only". The OSD has to be burned into the recording to be read.
 
-So far tested on HDZero goggle DVR with a Betaflight OSD only.
+So far tested on HDZero goggle DVR (digital, and analog received through the
+goggles), both with a Betaflight OSD.
 
 The `events.json` format is defined in `analyzer/whoopdvr/events.py` and mirrored
 in `web/src/lib/types.ts`.

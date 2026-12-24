@@ -68,7 +68,9 @@ def ingest_clip(day: str, raw: Path, force: bool = False) -> Path:
             clip=raw.stem,
             raw=str(raw.relative_to(ROOT)),
             source=guess_source(v.get("width", 0), v.get("height", 0), raw.name),
-            duration=float(info["format"].get("duration", 0)),
+            # From the proxy: some recordings end with a stray frame stamped minutes
+            # later, which makes the raw file claim to be much longer than it is.
+            duration=float(probe(proxy)["format"].get("duration", 0)),
             width=v.get("width", 0),
             height=v.get("height", 0),
             fps=float(num) / float(den) if float(den) else 0.0,
