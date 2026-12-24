@@ -38,6 +38,9 @@ npm --prefix web run dev                         # open http://localhost:3000
 Add `--rescan` after changing scan.py or ocr.py, `--only osd,motion` to run some
 detectors.
 
+On a clip's page, **Export trimmed clip** downloads just the trimmed part as an
+`.mp4` in the original quality (copied, not re-encoded).
+
 ## How it works
 
 Each clip is read once, and the results are cached:

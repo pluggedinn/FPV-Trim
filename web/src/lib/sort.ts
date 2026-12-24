@@ -40,19 +40,19 @@ const keep = (c: Clip) => {
 };
 
 export const SORTS = {
-  time: {
-    label: "time recorded",
-    directions: ["oldest first", "newest first"],
-    value: (c: Clip): number | string | null => c.clip,
-    descending: false,
-    show: keep,
-  },
   run: {
     label: "longest clean run",
     directions: ["longest first", "shortest first"],
     value: longestRun,
     descending: true,
     show: run,
+  },
+  flying: {
+    label: "most flying time",
+    directions: ["most first", "least first"],
+    value: flyingTime,
+    descending: true,
+    show: keep,
   },
   crashes: {
     label: "crashes",
@@ -64,26 +64,27 @@ export const SORTS = {
       return `${n} crash${n === 1 ? "" : "es"}`;
     },
   },
-  flying: {
-    label: "most flying time",
-    directions: ["most first", "least first"],
-    value: flyingTime,
-    descending: true,
+  time: {
+    label: "time recorded",
+    directions: ["oldest first", "newest first"],
+    value: (c: Clip): number | string | null => c.clip,
+    descending: false,
     show: keep,
   },
 };
 
 export type SortKey = keyof typeof SORTS;
+const DEFAULT_SORT: SortKey = "run";
 
 export function parseSort(sort: unknown, flip: unknown): { key: SortKey; flipped: boolean } {
-  const key = typeof sort === "string" && sort in SORTS ? (sort as SortKey) : "time";
+  const key = typeof sort === "string" && sort in SORTS ? (sort as SortKey) : DEFAULT_SORT;
   return { key, flipped: flip === "1" };
 }
 
 /** The query string that keeps an order, "" for the default. */
 export function sortQuery(key: SortKey, flipped: boolean): string {
   const q = new URLSearchParams();
-  if (key !== "time") q.set("sort", key);
+  if (key !== DEFAULT_SORT) q.set("sort", key);
   if (flipped) q.set("flip", "1");
   return q.size ? `?${q}` : "";
 }

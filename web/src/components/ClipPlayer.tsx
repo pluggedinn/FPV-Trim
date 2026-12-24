@@ -84,6 +84,18 @@ export function ClipPlayer({ clip, start = null }: { clip: Clip; start?: number 
         {clip.junk && <span className="ml-4 text-amber-500">junk: {clip.junk_reason}</span>}
       </div>
 
+      {clip.trim_in !== null && clip.trim_out !== null && (
+        <div className="flex flex-wrap items-center gap-3 text-sm">
+          <a
+            href={`/api/export/${clip.day}/${clip.clip}`}
+            download
+            className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500"
+          >
+            Export trimmed clip ({fmtTime(clip.trim_out - clip.trim_in)})
+          </a>
+          <span className="text-zinc-500">Original quality, no re-encoding.</span>
+        </div>
+      )}
       <ul className="flex flex-wrap gap-2 text-sm">
         {clip.events.map((e, i) => (
           <li key={i}>
