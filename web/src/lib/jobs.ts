@@ -73,7 +73,9 @@ function apply(job: Job, m: Message) {
   }
 }
 
-export function startJob(folder: string): Job {
+// Resolves once the analyzer has added the folder to the library (just before its
+// first message), so the folder's page exists by the time the browser asks.
+export async function startJob(folder: string): Promise<Job> {
   if (state.job?.status === "running") throw new Error(`Still analyzing ${state.job.name}. Cancel it first.`);
   const job: Job = {
     folder: folderId(folder), name: path.basename(folder), status: "running", error: "", seconds: 0, clips: [],
@@ -85,10 +87,13 @@ export function startJob(folder: string): Job {
   state.started = Date.now();
 
   let errors = "";
+  let ready = () => {};
+  const started = new Promise<void>((resolve) => (ready = resolve));
   child.stderr.on("data", (d) => (errors = (errors + d).slice(-2000)));
   createInterface({ input: child.stdout }).on("line", (line) => {
     try {
       apply(job, JSON.parse(line) as Message);
+      ready();
     } catch {
       // not one of ours (a library talking on stdout)
     }
@@ -97,6 +102,7 @@ export function startJob(folder: string): Job {
   process.once("exit", stop);
   const end = (code: number | null, why = "") => {
     process.off("exit", stop);
+    ready();
     if (job.status !== "running") return;
     job.seconds = Math.round((Date.now() - state.started) / 1000);
     job.status = code === 0 ? "done" : "failed";
@@ -104,5 +110,7 @@ export function startJob(folder: string): Job {
   };
   child.on("error", (e) => end(null, `Couldn't start the analyzer (${e.message}). Run: npm run setup`));
   child.on("close", (code) => end(code));
+  await started;
+  if (job.status === "failed") throw new Error(job.error);
   return job;
 }

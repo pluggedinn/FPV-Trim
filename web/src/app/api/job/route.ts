@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     return fail("Can't open that folder.");
   }
   try {
-    startJob(folder);
+    await startJob(folder);
   } catch (e) {
     return fail((e as Error).message, 409);
   }
