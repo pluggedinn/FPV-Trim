@@ -37,7 +37,7 @@ async function Content({ params }: Pick<Props, "params">) {
                 <div>
                   <div className="font-medium truncate">{c.clip}</div>
                   <div className="text-xs text-zinc-500">
-                    {fmtTime(c.duration)} · {crashes} crash{crashes === 1 ? "" : "es"}
+                    {fmtTime(c.duration)}{c.osd_read === false && " · motion only"} · {crashes} crash{crashes === 1 ? "" : "es"}
                   </div>
                 </div>
                 <Timeline clip={c} />

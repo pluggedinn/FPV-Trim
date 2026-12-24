@@ -35,6 +35,7 @@ class ClipEvents:
     events: list[Event] = field(default_factory=list)
     junk: bool = False  # no signal, someone else's feed, or never armed
     junk_reason: str = ""
+    osd_read: bool = True  # False: no text could be read, trimmed by motion only
     analyzed: list[str] = field(default_factory=list)  # detectors that have run
 
     def save(self, path: Path) -> None:

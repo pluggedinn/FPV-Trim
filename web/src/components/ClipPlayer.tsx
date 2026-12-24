@@ -80,6 +80,7 @@ export function ClipPlayer({ clip, start = null }: { clip: Clip; start?: number 
             trim {fmtTime(clip.trim_in)} – {fmtTime(clip.trim_out)}
           </span>
         )}
+        {clip.osd_read === false && <span className="ml-4 text-amber-500">no readable OSD: trimmed by motion only</span>}
         {clip.junk && <span className="ml-4 text-amber-500">junk: {clip.junk_reason}</span>}
       </div>
 

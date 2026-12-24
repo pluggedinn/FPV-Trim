@@ -1,11 +1,13 @@
 [project]
 name = "whoopdvr"
 version = "0.1.0"
-description = "Analyze tiny whoop DVR footage: trim idle time, find race start, gate passes, laps and crashes."
+description = "Analyze tiny whoop DVR footage: trim idle time, find arm, takeoff, crashes and disarm."
 requires-python = ">=3.10"
 dependencies = [
     "numpy>=1.26",
-    "opencv-python>=4.9",
+    "opencv-python-headless>=4.9",
+    "rapidocr>=3.10",
+    "onnxruntime>=1.17",
 ]
 
 [project.scripts]

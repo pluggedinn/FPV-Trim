@@ -1,105 +1,182 @@
-"""Arm / disarm from the Betaflight OSD.
+"""Arm / disarm from the text on screen (scan.py / ocr.py), whatever the font or layout.
 
-Two OSD signals, both read in scan.py:
+Two independent signals, so either still works if an OSD lacks the other:
 
-- the flight timer only counts while armed. Before the first arm it sits at
-  00:00, so "armed" means "the timer is ticking", not "the timer is visible".
-- the STATS screen appears on every disarm and hides the timer until the next
-  arm (or until the stats are dismissed).
+- words: "ARMED" flashes up on arming; "DISARMED" or the post-flight stats
+  screen shows on disarming.
+- the flight timer: some "MM:SS" on screen that counts up one second per
+  second. It is found by that behaviour, not by where it sits. It only counts
+  while armed, so it starting is an arm and it stopping is a disarm.
 
-So: a disarm is the start of each STATS screen after the timer started
-ticking, and an arm is the first tick after a STATS screen (or after the clip
-starts). Video time and timer drift apart by a few percent on this DVR, so we
-never compare the two clocks directly.
-
-A clip where the timer never ticks for long is junk: no signal, someone else's
-feed, or a recording where you never took off.
+A word wins over the timer when both see the same moment, because it is
+sharper. A clip that is never armed for long is junk. A clip with no readable
+OSD at all is not: trim.py falls back to motion for it.
 """
 
 from __future__ import annotations
 
+import json
+import re
 from pathlib import Path
 
 import numpy as np
 
 from ..events import ClipEvents, Event
+from ..ocr import TIME
 
 NAME = "osd"
 
-MIN_CONF = 0.85  # digit match score to trust a timer read
-STATS_ON = 0.6  # STATS header match score
-STATS_MIN = 0.3  # seconds: shorter blips are noise
-STATS_JOIN = 0.6  # seconds: join STATS intervals separated by a flicker
-MIN_TICKING = 10.0  # seconds between first and last tick, or the clip is junk
-MIN_PERIOD_TICKS = 3  # fewer ticks between two STATS screens are misreads
-STATS_AFTER_TICK = 2.0  # seconds: a STATS screen this soon after the last tick is the disarm
+# Spaces are already stripped and letters upper-cased by ocr.py.
+ARM_WORD = re.compile(r"^\W*ARMED\W*$")
+DISARM_WORD = re.compile(r"DISARM|STATS|TOTALARM|TOTALFLIGHT")
+
+SAME_SPOT = 0.04  # of the frame: reads this close belong to the same OSD element
+TICK_WINDOW = 3.0  # seconds either side to check that a timer read fits the count
+TICK_TOLERANCE = 1.2  # seconds a read may be off from counting 1 s per second
+TICK_SUPPORT = 3  # other reads that must agree
+RUN_GAP = 3.0  # seconds without a fitting read that ends a ticking run
+MIN_RUN = 3.0  # seconds: shorter ticking is noise
+SAME_MOMENT = 3.0  # seconds: a word and the timer this close are one event
+WORD_GAP = 0.9  # seconds: the same word again within this is the same showing
+MIN_ARMED = 10.0  # total armed seconds below this is junk
+MIN_EARLIER_FLIGHT = 5.0  # a disarm word this late, with no arm seen, means we started armed
 
 
-def ticks(feats: dict[str, np.ndarray]) -> np.ndarray:
-    """Times where the timer's seconds went up by one between two good reads."""
-    t, v, conf = feats["t"], feats["timer"], feats["timer_conf"]
-    ok = (v >= 0) & (conf >= MIN_CONF)
-    t, v = t[ok], v[ok]
-    step = np.diff(t) < 0.15  # consecutive frames, nothing missing in between
-    up = np.diff(v) == 1
-    return t[1:][step & up]
+def load_ocr(path: Path) -> tuple[float, list[list]]:
+    d = json.loads(path.read_text())
+    return d["fps"], d["frames"]
 
 
-def stats_intervals(feats: dict[str, np.ndarray]) -> list[tuple[float, float]]:
-    t, on = feats["t"], feats["stats"] > STATS_ON
-    out: list[tuple[float, float]] = []
-    start = None
-    for i in range(len(t)):
-        if on[i] and start is None:
-            start = float(t[i])
-        elif not on[i] and start is not None:
-            out.append((start, float(t[i])))
-            start = None
-    if start is not None:
-        out.append((start, float(t[-1])))
-    joined: list[tuple[float, float]] = []
-    for a, b in out:
-        if joined and a - joined[-1][1] < STATS_JOIN:
-            joined[-1] = (joined[-1][0], b)
-        else:
-            joined.append((a, b))
-    return [(a, b) for a, b in joined if b - a >= STATS_MIN]
+def word_times(fps: float, frames: list[list], pattern: re.Pattern) -> list[float]:
+    """Start time of each separate showing of a word."""
+    out: list[float] = []
+    last = -1e9
+    for i, items in enumerate(frames):
+        if any(pattern.search(text) for text, _, _ in items):
+            t = i / fps
+            if t - last > WORD_GAP:
+                out.append(t)
+            last = t
+    return out
+
+
+def timer_reads(fps: float, frames: list[list]) -> list[list[tuple[float, int]]]:
+    """(time, seconds) reads of every MM:SS element, grouped by screen position."""
+    spots: list[tuple[float, float, list]] = []
+    for i, items in enumerate(frames):
+        # The stats screen lists flight times that aren't the running timer.
+        if any(DISARM_WORD.search(text) for text, _, _ in items):
+            continue
+        for text, x, y in items:
+            m = TIME.search(text)
+            if not m:
+                continue
+            read = (i / fps, int(m[1]) * 60 + int(m[2]))
+            for sx, sy, reads in spots:
+                if abs(sx - x) < SAME_SPOT and abs(sy - y) < SAME_SPOT:
+                    reads.append(read)
+                    break
+            else:
+                spots.append((x, y, [read]))
+    return [reads for _, _, reads in spots]
+
+
+def ticking_runs(reads: list[tuple[float, int]]) -> list[tuple[float, float]]:
+    """Stretches where the value counts up with the clock."""
+    fitting = []
+    for t, v in reads:
+        near = [(t2, v2) for t2, v2 in reads if 0 < abs(t2 - t) <= TICK_WINDOW]
+        agree = [v2 for t2, v2 in near if abs((v2 - v) - (t2 - t)) <= TICK_TOLERANCE]
+        # A frozen timer also "agrees" over a second, so the value has to move.
+        if len(agree) >= TICK_SUPPORT and any(v2 != v for v2 in agree):
+            fitting.append((t, v))
+    runs: list[list[tuple[float, int]]] = []
+    for t, v in fitting:
+        if runs:
+            t0, v0 = runs[-1][-1]
+            if t - t0 <= RUN_GAP and abs((v - v0) - (t - t0)) <= TICK_TOLERANCE:
+                runs[-1].append((t, v))
+                continue
+        runs.append([(t, v)])
+    out = []
+    for run in runs:
+        # The first change comes about a second after counting began.
+        changes = [t for (_, a), (t, b) in zip(run, run[1:]) if b != a]
+        if changes and changes[-1] - changes[0] >= MIN_RUN - 1:
+            out.append((max(0.0, changes[0] - 1.0), changes[-1] + 1.0))
+    return out
+
+
+def flight_timer(fps: float, frames: list[list]) -> list[tuple[float, float]]:
+    """Ticking runs of the flight timer. Some OSDs also show time since power-on,
+    which never stops, so among ticking elements take the one that ticks least."""
+    candidates = [runs for reads in timer_reads(fps, frames) if (runs := ticking_runs(reads))]
+    if not candidates:
+        return []
+    totals = [sum(b - a for a, b in runs) for runs in candidates]
+    longest = max(totals)
+    # Ignore spots that barely ticked (noise) when there's a real one.
+    real = [(total, runs) for total, runs in zip(totals, candidates) if total >= 0.25 * longest]
+    return min(real, key=lambda x: x[0])[1]
+
+
+def armed_periods(
+    arm_words: list[float], disarm_words: list[float], runs: list[tuple[float, float]], end: float
+) -> list[tuple[float, float, str, str]]:
+    """Merge words and timer into (arm, disarm, arm source, disarm source)."""
+    signals = [(t, "arm", "word") for t in arm_words] + [(t, "disarm", "word") for t in disarm_words]
+    for a, b in runs:
+        for t, kind in ((a, "arm"), (b, "disarm")):
+            words = arm_words if kind == "arm" else disarm_words
+            if not any(abs(t - w) <= SAME_MOMENT for w in words) and t < end - 1.0:
+                signals.append((t, kind, "timer"))
+    # A quick disarm and re-arm can flash "ARMED" too briefly to catch, while
+    # the timer just carries on. Still counting after a disarm means re-armed.
+    for t in disarm_words:
+        if any(a < t < b - SAME_MOMENT for a, b in runs) and not any(t < w <= t + SAME_MOMENT for w in arm_words):
+            signals.append((t + 0.5, "arm", "timer"))
+    signals.sort()
+
+    periods = []
+    armed: tuple[float, str] | None = None
+    for t, kind, source in signals:
+        if kind == "arm" and armed is None:
+            armed = (t, source)
+        elif kind == "disarm" and armed is not None:
+            periods.append((armed[0], t, armed[1], source))
+            armed = None
+        elif kind == "disarm" and not periods and source == "word" and t > MIN_EARLIER_FLIGHT:
+            periods.append((0.0, t, "start", source))  # already armed when recording began
+    if armed is not None:
+        periods.append((armed[0], end, armed[1], "end"))  # still armed when it ended
+    return periods
 
 
 def run(clip: ClipEvents, feats: dict[str, np.ndarray], folder: Path) -> None:
     clip.events = [e for e in clip.events if e.detector != NAME]
-    tk = ticks(feats)
+    fps, frames = load_ocr(folder / "ocr.json")
+    arm_words = word_times(fps, frames, ARM_WORD)
+    disarm_words = word_times(fps, frames, DISARM_WORD)
+    reads = timer_reads(fps, frames)
+    runs = flight_timer(fps, frames)
+    # A timer that is on screen but never ticks still means the OSD was read.
+    clip.osd_read = bool(arm_words or disarm_words or any(len(r) >= 5 for r in reads))
 
-    if len(tk) == 0 or tk[-1] - tk[0] < MIN_TICKING:
-        clip.junk = True
-        read_rate = float((feats["timer"] >= 0).mean()) if len(feats["timer"]) else 0.0
-        clip.junk_reason = (
-            "too short" if clip.duration < 15
-            else "no OSD timer (no signal or someone else's feed)" if read_rate < 0.05
-            else "never armed"
-        )
-        return
+    periods = armed_periods(arm_words, disarm_words, runs, clip.duration)
+    armed_total = sum(b - a for a, b, _, _ in periods)
+
     clip.junk, clip.junk_reason = False, ""
+    if clip.duration < 15:
+        clip.junk, clip.junk_reason = True, "too short"
+    elif clip.osd_read and armed_total < MIN_ARMED:
+        clip.junk, clip.junk_reason = True, "never armed"
+    if clip.junk:
+        return
 
-    # Split the ticks at every STATS screen: each group is one armed period.
-    stats = stats_intervals(feats)
-    bounds = [s for s, _ in stats]
-    periods: list[list[float]] = []
-    for x in tk:
-        if periods and not any(periods[-1][-1] < b < x for b in bounds):
-            periods[-1].append(float(x))
-        else:
-            periods.append([float(x)])
-
-    for p in (p for p in periods if len(p) >= MIN_PERIOD_TICKS):
-        # The first tick comes about a second after arming.
-        clip.events.append(Event("arm", round(max(0.0, p[0] - 1.0), 2), detector=NAME))
-        # The timer stops on disarm, so the disarm is within a second of the last
-        # tick. Use the STATS screen when it shows up then; it can be missed
-        # (bright background, quad being carried), so the last tick is the backstop.
-        after = [s for s in bounds if p[-1] < s < p[-1] + STATS_AFTER_TICK]
-        if after:
-            clip.events.append(Event("disarm", round(after[0], 2), detector=NAME, note="stats screen"))
-        else:
-            clip.events.append(Event("disarm", round(p[-1] + 1.0, 2), confidence=0.6,
-                                     detector=NAME, note="timer stopped"))
+    notes = {"word": "on-screen text", "timer": "flight timer", "start": "armed when recording began"}
+    for a, b, a_src, b_src in periods:
+        clip.events.append(Event("arm", round(a, 2), confidence=1.0 if a_src == "word" else 0.8,
+                                 detector=NAME, note=notes[a_src]))
+        if b_src != "end":
+            clip.events.append(Event("disarm", round(b, 2), confidence=1.0 if b_src == "word" else 0.6,
+                                     detector=NAME, note=notes[b_src]))

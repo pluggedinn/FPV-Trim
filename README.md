@@ -8,7 +8,7 @@ arm, takeoff, crashes and disarm on a timeline.
 
 ```
 raw-dvr/<day>/*.ts      drop a day's footage here (not committed, read directly)
-data/<day>/<clip>/      generated: proxy.mp4, scan.npz, motion.json, events.json (not committed)
+data/<day>/<clip>/      generated: proxy.mp4, scan.npz, ocr.json, motion.json, events.json (not committed)
 analyzer/               Python + ffmpeg/OpenCV: ingest and detectors
 web/                    Next.js app: day overview, clip player, timeline
 ```
@@ -30,30 +30,43 @@ cd ../web && npm install
 
 ```bash
 # 1. copy a day's footage into raw-dvr/2026-12-12/
-analyzer/.venv/bin/whoopdvr run 2026-12-12       # proxies + scan + detectors (~5 min for a day of packs)
+analyzer/.venv/bin/whoopdvr run 2026-12-12       # proxies + scan + detectors (a few minutes for a day of packs)
 npm --prefix web run dev                         # open http://localhost:3000
 ```
 
 `whoopdvr analyze <day>` re-runs only the detectors (seconds; the scan is cached).
-Add `--rescan` after changing scan.py, `--only osd,motion` to run some detectors.
+Add `--rescan` after changing scan.py or ocr.py, `--only osd,motion` to run some
+detectors.
 
 ## How it works
 
-`scan.py` decodes each clip once at 10 fps and records, per frame: the Betaflight
-OSD flight timer (digit templates in `analyzer/whoopdvr/assets/`), whether the
-post-disarm STATS screen is up, and how much the picture moved.
+Each clip is read once, and the results are cached:
 
-| Detector | Finds                                                                 | Status |
-| -------- | --------------------------------------------------------------------- | ------ |
-| `osd`    | arm (timer starts ticking), disarm (STATS screen or timer stops), junk | done   |
-| `motion` | motion curve for the timeline; takeoff = 2 s of motion while armed    | done   |
-| `trim`   | takeoff - 1 s to final disarm + 1.5 s                                 | done   |
-| `crash`  | disarm + re-arm after takeoff                                          | done   |
-| `crash`  | crashes without a disarm (bounce and keep going)                       | todo   |
+- `scan.py`: how much the picture moves, at 10 fps.
+- `ocr.py`: the timer and the messages in the middle of the screen, at 2 fps, with [RapidOCR](https://github.com/RapidAI/RapidOCR)
+  (a small neural network that runs locally). No font or OSD layout to set up.
 
-Assumes the HDZero goggle DVR with the Betaflight OSD timer in its default
-bottom-left spot. The goggle shifts the OSD by a few pixels over time; the scan
-follows it.
+| Detector | Finds                                                                   | Status |
+| -------- | ----------------------------------------------------------------------- | ------ |
+| `osd`    | arm and disarm (words on screen and the flight timer counting), junk    | done   |
+| `motion` | motion curve for the timeline; takeoff = 2 s of motion while armed      | done   |
+| `trim`   | takeoff - 1 s to final disarm + 1.5 s                                   | done   |
+| `crash`  | disarm + re-arm after takeoff                                            | done   |
+| `crash`  | crashes without a disarm (bounce and keep going)                         | todo   |
+
+### Arm and disarm
+
+Two signals, so either works if an OSD lacks the other:
+
+- **Words:** "ARMED" on arming; "DISARMED" or the post-flight stats screen on disarming.
+- **Flight timer:** whichever `MM:SS` on screen counts up one second per second,
+  wherever it is. It only counts while armed. If two elements count (a
+  time-since-power-on too), the one that counts for less time wins.
+
+If no text can be read at all, the clip is trimmed by motion alone and marked
+"motion only". The OSD has to be burned into the recording to be read.
+
+So far tested on HDZero goggle DVR with a Betaflight OSD only.
 
 The `events.json` format is defined in `analyzer/whoopdvr/events.py` and mirrored
 in `web/src/lib/types.ts`.

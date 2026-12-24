@@ -25,6 +25,7 @@ export interface ClipEvents {
   events: ClipEvent[];
   junk: boolean;
   junk_reason: string;
+  osd_read: boolean; // false: no text could be read, trimmed by motion only
   analyzed: string[];
 }
 
