@@ -11,7 +11,7 @@ and ffmpeg (`brew install ffmpeg`, `sudo apt install ffmpeg` or
 `winget install ffmpeg`).
 
 ```bash
-git clone <this repo> fpv-trim
+git clone https://github.com/pluggedinn/FPV-Trim.git fpv-trim
 cd fpv-trim
 npm run setup
 npm run dev          # then open http://localhost:3000
