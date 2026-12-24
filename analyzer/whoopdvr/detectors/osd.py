@@ -142,6 +142,10 @@ def armed_periods(
     for t, kind, source in signals:
         if kind == "arm" and armed is None:
             armed = (t, source)
+        elif kind == "arm" and source == "word" and t - armed[0] > SAME_MOMENT:
+            # "ARMED" only shows on arming, so a disarm went by unseen just before.
+            periods.append((armed[0], t - 0.5, armed[1], "rearm"))
+            armed = (t, source)
         elif kind == "disarm" and armed is not None:
             periods.append((armed[0], t, armed[1], source))
             armed = None
@@ -173,10 +177,11 @@ def run(clip: ClipEvents, feats: dict[str, np.ndarray], folder: Path) -> None:
     if clip.junk:
         return
 
-    notes = {"word": "on-screen text", "timer": "flight timer", "start": "armed when recording began"}
+    notes = {"word": "on-screen text", "timer": "flight timer", "start": "armed when recording began",
+             "rearm": "ARMED shown again"}
     for a, b, a_src, b_src in periods:
         clip.events.append(Event("arm", round(a, 2), confidence=1.0 if a_src == "word" else 0.8,
                                  detector=NAME, note=notes[a_src]))
         if b_src != "end":
-            clip.events.append(Event("disarm", round(b, 2), confidence=1.0 if b_src == "word" else 0.6,
+            clip.events.append(Event("disarm", round(b, 2), confidence={"word": 1.0, "rearm": 0.8}.get(b_src, 0.6),
                                      detector=NAME, note=notes[b_src]))
