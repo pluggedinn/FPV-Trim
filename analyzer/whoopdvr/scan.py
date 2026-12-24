@@ -29,7 +29,7 @@ def _frames(video: Path, fps: float) -> Iterator[np.ndarray]:
     """Gray frames of the video, 854x480."""
     w, h = 854, 480
     proc = subprocess.Popen(
-        ["ffmpeg", "-v", "error", "-i", str(video), "-an", "-vf", f"fps={fps},scale={w}:{h}",
+        ["ffmpeg", "-v", "error", "-i", str(video), "-an", "-vf", f"fps={fps},scale={w}:{h}:force_original_aspect_ratio=decrease,pad={w}:{h}:(ow-iw)/2:(oh-ih)/2",
          "-pix_fmt", "gray", "-f", "rawvideo", "-"],
         stdout=subprocess.PIPE,
     )

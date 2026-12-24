@@ -1,6 +1,6 @@
-"""Step 1: make raw .ts files reviewable.
+"""Step 1: make raw recordings reviewable.
 
-The .ts files are read directly (their timestamps are fine), so the only thing
+The raw files are read directly (their timestamps are fine), so the only thing
 ingest writes is a 480p H.264 proxy for smooth scrubbing in the browser and a
 starter events.json with probe info.
 """
@@ -77,7 +77,13 @@ def ingest_clip(day: str, raw: Path, force: bool = False) -> Path:
 
 
 def raw_clips(day: str) -> list[Path]:
-    return sorted(p for p in (RAW_DIR / day).iterdir() if p.suffix.lower() in VIDEO_EXTS)
+    """One file per clip: a .ts and its .mp4 copy are the same flight."""
+    found = [p for p in (RAW_DIR / day).iterdir()
+             if p.suffix.lower() in VIDEO_EXTS and not p.name.startswith(".")]
+    clips: dict[str, Path] = {}
+    for p in sorted(found, key=lambda p: VIDEO_EXTS.index(p.suffix.lower())):
+        clips.setdefault(p.stem, p)
+    return sorted(clips.values())
 
 
 def ingest_day(day: str, force: bool = False) -> list[Path]:

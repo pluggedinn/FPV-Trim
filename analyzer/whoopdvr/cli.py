@@ -16,15 +16,14 @@ from pathlib import Path
 
 from .detectors import PIPELINE
 from .events import ClipEvents
-from .ingest import ingest_day
+from .ingest import ingest_day, raw_clips
 from .paths import DATA_DIR, RAW_DIR
 from .scan import load_scan, scan_clip
 
 
 def cmd_days(_: argparse.Namespace) -> None:
     for d in sorted(p for p in RAW_DIR.iterdir() if p.is_dir()):
-        n = sum(1 for _ in d.glob("*.ts"))
-        print(f"{d.name}\t{n} .ts files")
+        print(f"{d.name}\t{len(raw_clips(d.name))} clips")
 
 
 def cmd_ingest(a: argparse.Namespace) -> None:

@@ -7,7 +7,7 @@ arm, takeoff, crashes and disarm on a timeline.
 ## Layout
 
 ```
-raw-dvr/<day>/*.ts      drop a day's footage here (not committed, read directly)
+raw-dvr/<day>/          drop a day's .ts, .mp4 or .mov here (not committed, read directly)
 data/<day>/<clip>/      generated: proxy.mp4, scan.npz, ocr.json, motion.json, events.json (not committed)
 analyzer/               Python + ffmpeg/OpenCV: ingest and detectors
 web/                    Next.js app: day overview, clip player, timeline
