@@ -1,4 +1,4 @@
-# whoop-dvr
+# fpv-trim
 
 Go through a day's worth of FPV DVR (racing or freestyle) without watching all of
 it. The analyzer finds the dead time before takeoff and after landing, and marks
@@ -11,8 +11,8 @@ and ffmpeg (`brew install ffmpeg`, `sudo apt install ffmpeg` or
 `winget install ffmpeg`).
 
 ```bash
-git clone <this repo> whoop-dvr
-cd whoop-dvr
+git clone <this repo> fpv-trim
+cd fpv-trim
 npm run setup
 npm run dev          # then open http://localhost:3000
 ```
@@ -31,7 +31,7 @@ Developed on macOS. Linux and Windows should work but haven't been tried.
 The same analysis without the browser. The folder then shows up in the app.
 
 ```bash
-analyzer/.venv/bin/whoopdvr run /path/to/folder      # Windows: analyzer\.venv\Scripts\whoopdvr
+analyzer/.venv/bin/fpvtrim run /path/to/folder      # Windows: analyzer\.venv\Scripts\fpvtrim
 ```
 
 Running it again only reads new videos (the detectors always re-run, which takes
@@ -42,12 +42,12 @@ copies, `--only osd,motion` runs some detectors.
 
 ```
 <your folder>/*.ts|mp4|mov               your recordings, never changed
-<your folder>/whoopdvr-results/<clip>/   proxy.mp4 (480p copy), events.json and caches
+<your folder>/fpvtrim-results/<clip>/   proxy.mp4 (480p copy), events.json and caches
 data/library.json                        in the repo: which folders you have opened
 ```
 
 Results take about a tenth of the space of the recordings. Delete
-`whoopdvr-results/` to start over.
+`fpvtrim-results/` to start over.
 
 The server only listens on your own computer (127.0.0.1), because the app can
 read your footage and run programs.
@@ -89,7 +89,7 @@ If no text can be read at all, the clip is trimmed by motion alone and marked
 So far tested on HDZero goggle DVR (digital, and analog received through the
 goggles), both with a Betaflight OSD.
 
-The `events.json` format is defined in `analyzer/whoopdvr/events.py` and mirrored
+The `events.json` format is defined in `analyzer/fpvtrim/events.py` and mirrored
 in `web/src/lib/types.ts`.
 
 ## License

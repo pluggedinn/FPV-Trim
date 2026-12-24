@@ -26,7 +26,7 @@ export async function GET(_: NextRequest, ctx: RouteContext<"/api/export/[folder
     return new Response("bad source", { status: 400 });
   }
 
-  const dir = await mkdtemp(path.join(tmpdir(), "whoopdvr-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "fpvtrim-"));
   const out = path.join(dir, "export.mp4");
   try {
     const { stdout } = await run("ffprobe", [

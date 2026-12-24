@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Whoop DVR",
-  description: "Find the good parts of your tiny whoop DVR",
+  title: "FPV Trim",
+  description: "Find the good parts of your FPV DVR",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

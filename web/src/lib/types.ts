@@ -1,4 +1,4 @@
-// Mirrors analyzer/whoopdvr/events.py. Keep the two in sync.
+// Mirrors analyzer/fpvtrim/events.py. Keep the two in sync.
 
 export type EventKind = "arm" | "disarm" | "race_start" | "crash";
 export type Source = "hdzero" | "analog" | "unknown";
@@ -46,7 +46,7 @@ export interface Folder {
   analyzed: number;
 }
 
-// The analysis that is running, or ran last. Built from `whoopdvr run --json`.
+// The analysis that is running, or ran last. Built from `fpvtrim run --json`.
 export interface JobClip {
   name: string;
   stage: "waiting" | "preview" | "reading" | "done" | "error";

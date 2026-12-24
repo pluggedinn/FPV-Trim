@@ -7,9 +7,9 @@ import type { Clip, ClipEvents, Folder, MotionCurve } from "./types";
 
 // web/ lives in the repo root, next to analyzer/ and data/.
 export const ROOT = path.resolve(/*turbopackIgnore: true*/ process.cwd(), "..");
-// The folders that have been opened; written by analyzer/whoopdvr/library.py.
+// The folders that have been opened; written by analyzer/fpvtrim/library.py.
 const LIBRARY = path.join(ROOT, "data", "library.json");
-export const RESULTS = "whoopdvr-results"; // keep in sync with analyzer/whoopdvr/paths.py
+export const RESULTS = "fpvtrim-results"; // keep in sync with analyzer/fpvtrim/paths.py
 export const VIDEO_EXTS = [".ts", ".mp4", ".mov"];
 
 // Folders are only ever reached through an id from the library, so a URL can't

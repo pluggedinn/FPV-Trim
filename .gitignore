@@ -1,5 +1,5 @@
 # Footage and results never go to git
-whoopdvr-results/
+fpvtrim-results/
 raw-dvr/*
 !raw-dvr/.gitkeep
 data/

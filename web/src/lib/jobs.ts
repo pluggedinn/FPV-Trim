@@ -14,7 +14,7 @@ interface State {
   started: number;
 }
 
-const state: State = ((globalThis as { whoopJob?: State }).whoopJob ??= { job: null, child: null, started: 0 });
+const state: State = ((globalThis as { trimJob?: State }).trimJob ??= { job: null, child: null, started: 0 });
 
 export function currentJob(): Job | null {
   const { job } = state;

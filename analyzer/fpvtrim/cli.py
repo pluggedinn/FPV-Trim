@@ -1,8 +1,8 @@
-"""whoopdvr command line.
+"""fpvtrim command line.
 
-    whoopdvr run <folder>     analyze every video in a folder
+    fpvtrim run <folder>     analyze every video in a folder
 
-Results go in <folder>/whoopdvr-results/, and the folder shows up in the web
+Results go in <folder>/fpvtrim-results/, and the folder shows up in the web
 app. Running it again only does what's new; --rescan reads the videos again.
 With --json it prints one progress message per line (the web app uses this).
 """
@@ -99,7 +99,7 @@ def cmd_run(a: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(prog="whoopdvr")
+    p = argparse.ArgumentParser(prog="fpvtrim")
     sub = p.add_subparsers(required=True)
     s = sub.add_parser("run", help="analyze every video in a folder")
     s.add_argument("folder")
