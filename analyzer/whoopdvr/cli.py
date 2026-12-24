@@ -1,97 +1,113 @@
 """whoopdvr command line.
 
-    whoopdvr days                 list flying days in raw-dvr/
-    whoopdvr ingest <day>         480p proxy + starter events.json for every clip
-    whoopdvr analyze <day>        scan every clip once (cached), then run the detectors
-    whoopdvr run <day>            ingest + analyze
+    whoopdvr run <folder>     analyze every video in a folder
+
+Results go in <folder>/whoopdvr-results/, and the folder shows up in the web
+app. Running it again only does what's new; --rescan reads the videos again.
+With --json it prints one progress message per line (the web app uses this).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
+import multiprocessing
 import os
+import queue
+import shutil
+import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from .detectors import PIPELINE
-from .events import ClipEvents
-from .ingest import ingest_day, raw_clips
-from .paths import DATA_DIR, RAW_DIR
-from .scan import load_scan, scan_clip
+from .ingest import videos
+from .library import register
+from .paths import RESULTS
+from .pipeline import process_clip
 
 
-def cmd_days(_: argparse.Namespace) -> None:
-    for d in sorted(p for p in RAW_DIR.iterdir() if p.is_dir()):
-        print(f"{d.name}\t{len(raw_clips(d.name))} clips")
+def _work(video: str, folder: str, messages, force: bool, rescan: bool, only) -> None:
+    v, f = Path(video), Path(folder)
+    try:
+        process_clip(v, f / RESULTS / v.stem, f.name, messages.put, force, rescan, only)
+    except Exception as e:  # one broken file shouldn't stop the rest
+        messages.put({"type": "clip", "clip": v.stem, "stage": "error", "error": str(e)})
 
 
-def cmd_ingest(a: argparse.Namespace) -> None:
-    ingest_day(a.day, force=a.force)
-
-
-def _read(folder: Path, force: bool) -> str:
-    """The slow step, cached: motion (scan.npz) and on-screen text (ocr.json)."""
-    if not force and (folder / "scan.npz").exists() and (folder / "ocr.json").exists():
-        return f"cached  {folder.name}"
-    t0 = time.time()
-    scan_clip(folder / "proxy.mp4", folder)
-    return f"read    {folder.name} in {time.time() - t0:.0f}s"
-
-
-def cmd_analyze(a: argparse.Namespace) -> None:
-    folders = sorted(p for p in (DATA_DIR / a.day).iterdir() if (p / "events.json").exists())
-    # One clip per core; longest first, so one doesn't run on alone at the end.
-    by_size = sorted(folders, key=lambda f: -(f / "proxy.mp4").stat().st_size)
-    workers = max(1, (os.cpu_count() or 2) - 2)
-    t0 = time.time()
-    with ProcessPoolExecutor(workers) as pool:
-        for msg in pool.map(_read, by_size, [a.rescan] * len(by_size)):
-            print(msg, flush=True)
-    print(f"reading took {time.time() - t0:.0f}s")
-
-    only = set(a.only.split(",")) if a.only else None
-    for folder in folders:
-        clip = ClipEvents.load(folder / "events.json")
-        feats = load_scan(folder / "scan.npz")
-        for name, run in PIPELINE:
-            if only and name not in only:
-                continue
-            run(clip, feats, folder)
-            if name not in clip.analyzed:
-                clip.analyzed.append(name)
-        clip.events.sort(key=lambda e: e.t)
-        clip.save(folder / "events.json")
-        if clip.junk:
-            print(f"{clip.clip}  JUNK ({clip.junk_reason})")
-        else:
-            kinds = [e.kind for e in clip.events]
-            counts = ", ".join(f"{kinds.count(k)} {k}" for k in dict.fromkeys(kinds))
-            trim = f"{clip.trim_in}-{clip.trim_out}s" if clip.trim_in is not None else "no trim"
-            how = "" if clip.osd_read else "  (no readable OSD: motion only)"
-            print(f"{clip.clip}  trim {trim} of {clip.duration:.0f}s  [{counts}]{how}")
+def _say(m: dict) -> None:
+    """The plain-text version of a progress message."""
+    if m["type"] != "clip":
+        return
+    if m["stage"] == "error":
+        print(f"{m['clip']}  FAILED: {m['error']}", flush=True)
+    elif m["stage"] == "done":
+        if m["junk"]:
+            print(f"{m['clip']}  junk ({m['junk_reason']})", flush=True)
+            return
+        kinds = [e["kind"] for e in m["events"]]
+        counts = ", ".join(f"{kinds.count(k)} {k}" for k in dict.fromkeys(kinds))
+        trim = f"{m['trim_in']}-{m['trim_out']}s" if m["trim_in"] is not None else "no trim"
+        print(f"{m['clip']}  trim {trim} of {m['duration']:.0f}s  [{counts}]", flush=True)
 
 
 def cmd_run(a: argparse.Namespace) -> None:
-    cmd_ingest(a)
-    cmd_analyze(a)
+    emit = (lambda m: print(json.dumps(m), flush=True)) if a.json else _say
+
+    def fail(why: str) -> None:
+        if a.json:
+            emit({"type": "failed", "error": why})
+        else:
+            print(why, file=sys.stderr)
+        sys.exit(1)
+
+    folder = Path(a.folder).expanduser().resolve()
+    if not folder.is_dir():
+        fail(f"Not a folder: {folder}")
+    missing = [tool for tool in ("ffmpeg", "ffprobe") if not shutil.which(tool)]
+    if missing:
+        fail(f"Install ffmpeg first ({' and '.join(missing)} not found).")
+    found = videos(folder)
+    if not found:
+        fail(f"No .ts, .mp4 or .mov files directly in {folder}")
+    try:
+        (folder / RESULTS).mkdir(exist_ok=True)
+    except OSError as e:
+        fail(f"Can't write results into {folder}: {e}")
+    register(folder)
+
+    only = set(a.only.split(",")) if a.only else None
+    emit({"type": "start", "clips": [v.stem for v in found]})
+    t0 = time.time()
+    # One clip per core; longest first, so one doesn't run on alone at the end.
+    by_size = sorted(found, key=lambda v: -v.stat().st_size)
+    workers = max(1, min(len(found), (os.cpu_count() or 2) - 2, 61))  # 61: Windows' limit
+    with multiprocessing.Manager() as manager, ProcessPoolExecutor(workers) as pool:
+        messages = manager.Queue()
+        jobs = [pool.submit(_work, str(v), str(folder), messages, a.force, a.rescan, only) for v in by_size]
+        while True:
+            try:
+                emit(messages.get(timeout=0.2))
+            except queue.Empty:
+                if all(j.done() for j in jobs):
+                    break
+        for job in jobs:
+            job.result()
+    took = round(time.time() - t0)
+    emit({"type": "finished", "seconds": took})
+    if not a.json:
+        print(f"done in {took}s")
 
 
 def main() -> None:
     p = argparse.ArgumentParser(prog="whoopdvr")
     sub = p.add_subparsers(required=True)
-
-    s = sub.add_parser("days")
-    s.set_defaults(fn=cmd_days)
-
-    for name, fn in (("ingest", cmd_ingest), ("analyze", cmd_analyze), ("run", cmd_run)):
-        s = sub.add_parser(name)
-        s.add_argument("day")
-        s.add_argument("--force", action="store_true", help="redo proxies and events.json")
-        s.add_argument("--rescan", action="store_true", help="read the video again (motion and text)")
-        s.add_argument("--only", help="comma list of detectors, e.g. osd,motion")
-        s.set_defaults(fn=fn)
-
+    s = sub.add_parser("run", help="analyze every video in a folder")
+    s.add_argument("folder")
+    s.add_argument("--force", action="store_true", help="start over: redo previews and results")
+    s.add_argument("--rescan", action="store_true", help="read the videos again (motion and text)")
+    s.add_argument("--only", help="comma list of detectors, e.g. osd,motion")
+    s.add_argument("--json", action="store_true", help="print progress as JSON lines")
+    s.set_defaults(fn=cmd_run)
     a = p.parse_args()
     a.fn(a)
 

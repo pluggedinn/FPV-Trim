@@ -64,7 +64,7 @@ export function ClipPlayer({ clip, start = null }: { clip: Clip; start?: number 
     <div className="flex flex-col gap-3">
       <video
         ref={video}
-        src={`/api/video/${clip.day}/${clip.clip}`}
+        src={`/api/video/${clip.folder}/${encodeURIComponent(clip.clip)}`}
         controls
         className="w-full max-h-[70vh] bg-black rounded"
         onTimeUpdate={(e) => setT(e.currentTarget.currentTime)}
@@ -87,7 +87,7 @@ export function ClipPlayer({ clip, start = null }: { clip: Clip; start?: number 
       {clip.trim_in !== null && clip.trim_out !== null && (
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <a
-            href={`/api/export/${clip.day}/${clip.clip}`}
+            href={`/api/export/${clip.folder}/${encodeURIComponent(clip.clip)}`}
             download
             className="rounded bg-sky-600 px-3 py-1.5 font-medium text-white hover:bg-sky-500"
           >

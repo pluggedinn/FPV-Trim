@@ -34,4 +34,36 @@ export interface MotionCurve {
   values: number[];
 }
 
-export type Clip = ClipEvents & { motion: MotionCurve | null };
+export type Clip = ClipEvents & { motion: MotionCurve | null; folder: string };
+
+// A footage folder that has been opened.
+export interface Folder {
+  id: string;
+  path: string;
+  name: string;
+  exists: boolean; // false: moved, or the drive isn't plugged in
+  videos: number;
+  analyzed: number;
+}
+
+// The analysis that is running, or ran last. Built from `whoopdvr run --json`.
+export interface JobClip {
+  name: string;
+  stage: "waiting" | "preview" | "reading" | "done" | "error";
+  percent: number;
+  duration: number;
+  events: { kind: EventKind; t: number }[];
+  junk_reason: string;
+  trim_in: number | null;
+  trim_out: number | null;
+  error: string;
+}
+
+export interface Job {
+  folder: string; // folder id
+  name: string;
+  status: "running" | "done" | "cancelled" | "failed";
+  error: string;
+  seconds: number;
+  clips: JobClip[];
+}

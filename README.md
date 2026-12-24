@@ -4,42 +4,59 @@ Go through a day's worth of FPV DVR (racing or freestyle) without watching all o
 it. The analyzer finds the dead time before takeoff and after landing, and marks
 arm, takeoff, crashes and disarm on a timeline.
 
-## Layout
+## Get started
 
-```
-raw-dvr/<day>/          drop a day's .ts, .mp4 or .mov here (not committed, read directly)
-data/<day>/<clip>/      generated: proxy.mp4, scan.npz, ocr.json, motion.json, events.json (not committed)
-analyzer/               Python + ffmpeg/OpenCV: ingest and detectors
-web/                    Next.js app: day overview, clip player, timeline
-```
-
-## Requirements
-
-- ffmpeg / ffprobe (`brew install ffmpeg`)
-- Python 3.10+
-- Node 20.9+
-
-## Setup
+You need [Node](https://nodejs.org) 20.9+, [Python](https://www.python.org) 3.10+
+and ffmpeg (`brew install ffmpeg`, `sudo apt install ffmpeg` or
+`winget install ffmpeg`).
 
 ```bash
-cd analyzer && python3 -m venv .venv && .venv/bin/pip install -e .
-cd ../web && npm install
+git clone <this repo> whoop-dvr
+cd whoop-dvr
+npm run setup
+npm run dev          # then open http://localhost:3000
 ```
 
-## Use
+In the app, **Choose folder…** opens your computer's folder window. Pick a folder
+with a day of recordings directly in it (`.ts`, `.mp4` or `.mov`) and the analysis
+starts. You can watch each
+clip being read, cancel, and open finished clips while the rest are running.
+
+`npm start` runs the faster production build instead of the development server.
+
+Developed on macOS. Linux and Windows should work but haven't been tried.
+
+## Command line
+
+The same analysis without the browser. The folder then shows up in the app.
 
 ```bash
-# 1. copy a day's footage into raw-dvr/2026-12-12/
-analyzer/.venv/bin/whoopdvr run 2026-12-12       # proxies + scan + detectors (a few minutes for a day of packs)
-npm --prefix web run dev                         # open http://localhost:3000
+analyzer/.venv/bin/whoopdvr run /path/to/folder      # Windows: analyzer\.venv\Scripts\whoopdvr
 ```
 
-`whoopdvr analyze <day>` re-runs only the detectors (seconds; the scan is cached).
-Add `--rescan` after changing scan.py or ocr.py, `--only osd,motion` to run some
-detectors.
+Running it again only reads new videos (the detectors always re-run, which takes
+a second). `--rescan` reads every video again, `--force` also remakes the preview
+copies, `--only osd,motion` runs some detectors.
+
+## Where things go
+
+```
+<your folder>/*.ts|mp4|mov               your recordings, never changed
+<your folder>/whoopdvr-results/<clip>/   proxy.mp4 (480p copy), events.json and caches
+data/library.json                        in the repo: which folders you have opened
+```
+
+Results take about a tenth of the space of the recordings. Delete
+`whoopdvr-results/` to start over.
+
+The server only listens on your own computer (127.0.0.1), because the app can
+read your footage and run programs.
 
 On a clip's page, **Export trimmed clip** downloads just the trimmed part as an
 `.mp4` in the original quality (copied, not re-encoded).
+
+The code is in `analyzer/` (Python: reading and detectors) and `web/` (Next.js:
+folder picker, progress, clip player, timeline).
 
 ## How it works
 
@@ -74,3 +91,7 @@ goggles), both with a Betaflight OSD.
 
 The `events.json` format is defined in `analyzer/whoopdvr/events.py` and mirrored
 in `web/src/lib/types.ts`.
+
+## License
+
+[MIT](LICENSE)

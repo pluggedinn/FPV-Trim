@@ -6,22 +6,23 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { promisify } from "node:util";
 import type { NextRequest } from "next/server";
-import { DATA_DIR, getClip } from "@/lib/data";
+import { clipName, getClip, getFolder } from "@/lib/data";
 
 const run = promisify(execFile);
-const ROOT = path.dirname(DATA_DIR);
 
 // Cuts trim_in..trim_out out of the original recording and sends it as an .mp4
 // download. The streams are copied, not re-encoded, so it's quick and lossless;
 // the cut can only start on a keyframe (every second on goggle DVR).
-export async function GET(_: NextRequest, ctx: RouteContext<"/api/export/[day]/[clip]">) {
-  const { day, clip: name } = await ctx.params;
-  const clip = await getClip(day, name).catch(() => null);
-  if (!clip || clip.trim_in === null || clip.trim_out === null) {
+export async function GET(_: NextRequest, ctx: RouteContext<"/api/export/[folder]/[clip]">) {
+  const { folder: id, clip: name } = await ctx.params;
+  const folder = await getFolder(id);
+  const clip = folder ? await getClip(folder, clipName(name)).catch(() => null) : null;
+  if (!folder || !clip || clip.trim_in === null || clip.trim_out === null) {
     return new Response("nothing to export", { status: 404 });
   }
-  const source = path.resolve(/*turbopackIgnore: true*/ ROOT, clip.raw);
-  if (!source.startsWith(path.join(ROOT, "raw-dvr") + path.sep)) {
+  // raw is just the file's name inside the footage folder.
+  const source = path.join(folder.path, clip.raw);
+  if (path.basename(clip.raw) !== clip.raw) {
     return new Response("bad source", { status: 400 });
   }
 
@@ -46,7 +47,7 @@ export async function GET(_: NextRequest, ctx: RouteContext<"/api/export/[day]/[
       headers: {
         "Content-Type": "video/mp4",
         "Content-Length": String(size),
-        "Content-Disposition": `attachment; filename="${clip.clip}-trimmed.mp4"`,
+        "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(clip.clip)}-trimmed.mp4`,
       },
     });
   } catch (e) {

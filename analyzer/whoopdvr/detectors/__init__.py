@@ -1,7 +1,7 @@
 """Detectors turn scan features (scan.py) into events on a ClipEvents.
 
 Each one is run(clip, feats, folder), replaces only its own events, and can be
-re-run on its own with `whoopdvr analyze <day> --only <name>`.
+re-run on its own with `whoopdvr run <folder> --only <name>`.
 """
 
 from . import crash, motion, osd, trim

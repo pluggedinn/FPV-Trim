@@ -3,15 +3,17 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import type { NextRequest } from "next/server";
-import { DATA_DIR, safeName } from "@/lib/data";
+import { clipName, getFolder, RESULTS } from "@/lib/data";
 
 // Streams the clip's proxy.mp4 with Range support so the browser can seek.
-export async function GET(req: NextRequest, ctx: RouteContext<"/api/video/[day]/[clip]">) {
-  const { day, clip } = await ctx.params;
+export async function GET(req: NextRequest, ctx: RouteContext<"/api/video/[folder]/[clip]">) {
+  const { folder: id, clip } = await ctx.params;
   let file: string;
   let size: number;
   try {
-    file = path.join(DATA_DIR, safeName(day), safeName(clip), "proxy.mp4");
+    const folder = await getFolder(id);
+    if (!folder) throw new Error("unknown folder");
+    file = path.join(folder.path, RESULTS, clipName(clip), "proxy.mp4");
     size = (await stat(/*turbopackIgnore: true*/ file)).size;
   } catch {
     return new Response("not found", { status: 404 });

@@ -1,0 +1,14 @@
+{
+  "name": "whoop-dvr",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "npm --prefix web run dev",
+    "start": "npm --prefix web run build && npm --prefix web run start"
+  },
+  "engines": {
+    "node": ">=20.9"
+  }
+}

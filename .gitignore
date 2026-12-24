@@ -1,8 +1,8 @@
-# Footage never goes to git
+# Footage and results never go to git
+whoopdvr-results/
 raw-dvr/*
 !raw-dvr/.gitkeep
-data/*
-!data/.gitkeep
+data/
 
 # Python
 __pycache__/

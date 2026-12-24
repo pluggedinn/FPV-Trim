@@ -15,7 +15,6 @@ OSD at all is not: trim.py falls back to motion for it.
 
 from __future__ import annotations
 
-import json
 import re
 from pathlib import Path
 
@@ -40,11 +39,6 @@ SAME_MOMENT = 3.0  # seconds: a word and the timer this close are one event
 WORD_GAP = 0.9  # seconds: the same word again within this is the same showing
 MIN_ARMED = 10.0  # total armed seconds below this is junk
 MIN_EARLIER_FLIGHT = 5.0  # a disarm word this late, with no arm seen, means we started armed
-
-
-def load_ocr(path: Path) -> tuple[float, list[list]]:
-    d = json.loads(path.read_text())
-    return d["fps"], d["frames"]
 
 
 def word_times(fps: float, frames: list[list], pattern: re.Pattern) -> list[float]:
@@ -170,9 +164,9 @@ def armed_periods(
     return periods
 
 
-def run(clip: ClipEvents, feats: dict[str, np.ndarray], folder: Path) -> None:
+def run(clip: ClipEvents, feats: dict, folder: Path | None) -> None:
     clip.events = [e for e in clip.events if e.detector != NAME]
-    fps, frames = load_ocr(folder / "ocr.json")
+    fps, frames = feats["fps"], feats["text"]
     arm_words = word_times(fps, frames, ARM_WORD)
     disarm_words = word_times(fps, frames, DISARM_WORD)
     reads = timer_reads(fps, frames)

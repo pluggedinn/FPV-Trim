@@ -35,7 +35,8 @@ def run(clip: ClipEvents, feats: dict[str, np.ndarray], folder: Path) -> None:
 
     n = CURVE_FRAMES
     curve = [round(float(x), 1) for x in m[: len(m) // n * n].reshape(-1, n).mean(1)]
-    (folder / "motion.json").write_text(json.dumps({"step": n / SCAN_FPS, "values": curve}))
+    if folder:  # None while a clip is still being read
+        (folder / "motion.json").write_text(json.dumps({"step": n / SCAN_FPS, "values": curve}))
 
     if clip.junk:
         return

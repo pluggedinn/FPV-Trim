@@ -52,7 +52,7 @@ export function Timeline({
   onSeek,
   height = "h-6",
 }: {
-  clip: Clip;
+  clip: Pick<Clip, "duration" | "trim_in" | "trim_out" | "events" | "motion">;
   current?: number;
   onSeek?: (t: number) => void;
   height?: string;
