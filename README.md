@@ -1,8 +1,12 @@
 # fpv-trim
 
-Go through a day's worth of FPV DVR (racing or freestyle) without watching all of
+Go through a day's worth of FPV DVR without watching all of
 it. The analyzer finds the dead time before takeoff and after landing, and marks
 arm, takeoff, crashes and disarm on a timeline.
+
+![Choosing a folder, watching the analysis find arm, takeoff, crashes and disarm, then sorting the flights](docs/analyze.gif)
+
+![Opening a flight at takeoff, jumping to a crash, and the export button](docs/review.gif)
 
 ## Get started
 
